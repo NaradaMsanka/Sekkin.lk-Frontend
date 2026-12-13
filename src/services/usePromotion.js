@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from './api';
+import { clearSessionToken } from './checkoutAuth';
 
 function promoErrorMessage(error) {
   const data = error.response?.data;
@@ -61,7 +62,7 @@ export default function usePromotion(items, authState, onPricesChanged) {
     } catch (error) {
       if (attempt !== sequence.current || currentKey.current !== key) return;
       if (error.response?.status === 401) {
-        localStorage.removeItem('token'); navigate('/login', { replace: true, state: authState }); return;
+        clearSessionToken(); navigate('/login', { replace: true, state: authState }); return;
       }
       setProblem({ key, message: promoErrorMessage(error) });
     } finally { if (attempt === sequence.current) setChecking(false); }

@@ -7,6 +7,7 @@ import {
 import { Add, ArrowBack, ArrowForward, DeleteOutlined, Remove, ShoppingCartOutlined } from '@mui/icons-material';
 import ProductMedia from '../components/storefront/ProductMedia';
 import api from '../services/api';
+import { clearSessionToken } from '../services/checkoutAuth';
 import DeliveryPricingNotice from '../components/DeliveryPricingNotice';
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 
@@ -45,7 +46,7 @@ export default function Cart() {
       .catch(err => {
         if (controller.signal.aborted) return;
         if (err.response?.status === 401) {
-          localStorage.removeItem('token'); navigate('/login', { replace: true }); return;
+          clearSessionToken(); navigate('/login', { replace: true }); return;
         }
         setError(errorMessage(err, 'We couldn’t load your cart. Please try again.'));
       })
@@ -72,7 +73,7 @@ export default function Cart() {
       setNotice(quantity === undefined ? 'Item removed from your cart.' : 'Cart quantity updated.');
     } catch (err) {
       if (err.response?.status === 401) {
-        localStorage.removeItem('token'); navigate('/login', { replace: true }); return;
+        clearSessionToken(); navigate('/login', { replace: true }); return;
       }
       setError(errorMessage(err, 'We couldn’t update your cart. Refresh the cart to check its latest details.'));
     } finally { mutationPending.current = false; setBusyProduct(null); }

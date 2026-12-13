@@ -4,6 +4,51 @@ export function getSessionToken(storage = localStorage) {
   return token && !['undefined', 'null'].includes(token) ? token : null;
 }
 
+const SESSION_CHANGED = 'sekkin:session-changed';
+let sessionSnapshot = { token: null, revision: 0 };
+
+export function getSessionSnapshot() {
+  const token = getSessionToken();
+  if (token !== sessionSnapshot.token) sessionSnapshot = { token, revision: sessionSnapshot.revision + 1 };
+  return sessionSnapshot;
+}
+
+function announceSessionChange() {
+  sessionSnapshot = { token: getSessionToken(), revision: sessionSnapshot.revision + 1 };
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_CHANGED));
+}
+
+export function setSessionToken(token) {
+  localStorage.setItem('token', token);
+  announceSessionChange();
+}
+
+export function clearSessionToken() {
+  localStorage.removeItem('token');
+  announceSessionChange();
+}
+
+export function subscribeSession(listener) {
+  const onStorage = event => {
+    if (event.key === 'token' || event.key === null) {
+      sessionSnapshot = { token: getSessionToken(), revision: sessionSnapshot.revision + 1 };
+      listener();
+    }
+  };
+  const onFocus = () => {
+    getSessionSnapshot();
+    listener();
+  };
+  window.addEventListener(SESSION_CHANGED, listener);
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('focus', onFocus);
+  return () => {
+    window.removeEventListener(SESSION_CHANGED, listener);
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('focus', onFocus);
+  };
+}
+
 export function readCheckoutIntent(value) {
   const productId = Number(value?.productId);
   const quantity = Number(value?.quantity);

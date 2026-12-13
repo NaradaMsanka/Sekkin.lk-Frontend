@@ -9,6 +9,10 @@ for (const [subtotal, expected] of [[1000, 1400], [5000, 5400], [10000, 10400]])
     assert.deepEqual(estimateOrderTotals(subtotal), { subtotal, couponDiscount: 0, deliveryCharge: 400, total: expected });
   });
 }
+test('confirmed Payzy example and COD estimate total LKR 14,000', () => {
+  assert.deepEqual(estimateOrderTotals(13600), { subtotal: 13600, couponDiscount: 0, deliveryCharge: 400, total: 14000 });
+  assert.deepEqual(estimateOrderTotals(13600, 600), { subtotal: 13600, couponDiscount: 600, deliveryCharge: 400, total: 13400 });
+});
 test('multiple products and quantities still use a single charge', () => {
   assert.equal(estimateOrderTotals(1000 * 2 + 1500 * 2).total, 5400);
   assert.equal(estimateOrderTotals(1000 * 10).deliveryCharge, 400);

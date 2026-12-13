@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { checkoutLoginState, getSessionToken } from '../services/checkoutAuth';
+import { checkoutLoginState, clearSessionToken, getSessionToken } from '../services/checkoutAuth';
 import usePromotion from '../services/usePromotion';
 import PromoCodeField from './PromoCodeField';
 import DeliveryDetailsFields from './DeliveryDetailsFields';
@@ -10,7 +10,9 @@ import business from '../content/business.json';
 import { supportEmailHref, supportPhoneHref, supportWhatsAppLabel } from '../content/businessContacts';
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 import DeliveryPricingNotice from './DeliveryPricingNotice';
+import PaymentMethodChoice from './PaymentMethodChoice';
 import axios from 'axios';
+import api from '../services/api';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
 import {
   Dialog, DialogContent, DialogActions, Box, Typography,
@@ -19,7 +21,7 @@ import {
   useMediaQuery
 } from '@mui/material';
 import {
-  Close, LocalShipping, CheckCircle, Print, ShoppingBag,
+  Close, CheckCircle, Print, ShoppingBag,
   LocalOffer, Add, Remove, Download, ArrowForward
 } from '@mui/icons-material';
 
@@ -71,7 +73,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
   // Form Details
   const [details, setDetails] = useState(readCheckoutDetails);
 
-  const paymentMethod = 'COD';
+  const [paymentMethod, setPaymentMethod] = useState('COD');
   const orderPending = useRef(false);
 
   // States
@@ -119,9 +121,13 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
     setErrorMessage('');
 
     // Form validations
-    const validationError = validateCheckoutDetails(details);
+    const validationError = validateCheckoutDetails(details, paymentMethod === 'PAYZY');
     if (validationError) {
       setErrorMessage(validationError);
+      return;
+    }
+    if (!['COD', 'PAYZY'].includes(paymentMethod)) {
+      setErrorMessage('Choose a payment method.');
       return;
     }
 
@@ -138,6 +144,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
         phoneNumber: details.phoneNumber.trim(),
         address: deliveryAddress(details),
         postalCode: details.postalCode.trim() || null,
+        ...(paymentMethod === 'PAYZY' ? { city: details.city.trim(), state: details.state.trim() } : {}),
         email: details.email.trim(),
         paymentMethod: paymentMethod,
         couponCode: promotion.quote?.couponCode || null,
@@ -151,7 +158,21 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       headers['Authorization'] = `Bearer ${token}`;
 
       requestSent = true;
-      const res = await axios.post(`${API_BASE_URL}/api/orders/direct`, payload, { headers });
+      const res = paymentMethod === 'PAYZY'
+        ? await api.post('/api/payments/payzy/checkout/direct', payload, { headers })
+        : await axios.post(`${API_BASE_URL}/api/orders/direct`, payload, { headers });
+      if (paymentMethod === 'PAYZY') {
+        if (!Number.isSafeInteger(Number(res.data?.orderId)) || !res.data?.paymentReference)
+          throw new Error('Payzy order response is incomplete. Check My orders before trying again.');
+        const attached = orderRequests.attachOrder('direct', retry.key, Number(res.data.orderId));
+        if (attached.warning) setRetryWarning(attached.warning);
+        if (res.data.checkoutUrl) {
+          const hosted = new URL(res.data.checkoutUrl);
+          if (hosted.protocol !== 'https:') throw new Error('Payzy checkout address is invalid. Check My orders before trying again.');
+          window.location.assign(hosted.href);
+        } else navigate(`/payment/payzy/return?orderId=${res.data.orderId}`);
+        return;
+      }
       validateOrderReceipt(res.data, { direct: true });
       const completion = orderRequests.complete('direct', retry.key);
       if (completion.warning) setRetryWarning(completion.warning);
@@ -162,7 +183,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       generateAndDownloadSlip(res.data);
     } catch (err) {
       if (err.response?.status === 401) {
-        if (getSessionToken() === token) localStorage.removeItem('token');
+        if (getSessionToken() === token) clearSessionToken();
         navigate('/login', { replace: true, state: checkoutLoginState(product, qty) });
         return;
       }
@@ -479,7 +500,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
           {orderReceipt ? 'Thank you for your order.' : 'A little closer to your glow.'}
         </Typography>
         <Typography id="direct-checkout-description" sx={{ color: '#726661', fontSize: '.78rem', mt: 1, lineHeight: 1.7 }}>
-          {orderReceipt ? 'Your order request acknowledgement is ready below.' : 'Your delivery details and cash-on-delivery order — all in one place.'}
+          {orderReceipt ? 'Your order request acknowledgement is ready below.' : paymentMethod === 'PAYZY' ? 'Your delivery details and Payzy checkout.' : 'Your delivery details and cash-on-delivery order — all in one place.'}
         </Typography>
         <IconButton aria-label="Close checkout" onClick={onClose} disabled={loading} sx={{ position: 'absolute', top: { xs: 14, sm: 22 }, right: { xs: 12, sm: 20 }, color: '#726661', bgcolor: '#FCF8F5', width: 40, height: 40 }}>
           <Close fontSize="small" />
@@ -575,13 +596,12 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
                 <Box component="section" aria-labelledby="checkout-delivery-heading" sx={panelSx}>
                   <Typography id="checkout-delivery-heading" component="h3" sx={{ fontSize: '1rem', fontWeight: 600, mb: .5 }}>01. Delivery details</Typography>
                   <Typography sx={{ fontSize: '.76rem', color: '#726661', mb: 3 }}>Let us know where your order should arrive.</Typography>
-                  <DeliveryDetailsFields value={details} onChange={setDetails} disabled={loading} idPrefix="direct-checkout" />
+                  <DeliveryDetailsFields value={details} onChange={setDetails} disabled={loading} idPrefix="direct-checkout" payzy={paymentMethod === 'PAYZY'} />
                 </Box>
 
                 <Box component="section" aria-labelledby="checkout-payment-heading" sx={panelSx}>
                   <Typography id="checkout-payment-heading" component="h3" sx={{ fontSize: '1rem', fontWeight: 600, mb: 2 }}>02. Payment method</Typography>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 2 }}><LocalShipping sx={{ color: ROSE }} /><Box><Typography sx={{ fontWeight: 500, fontSize: '.85rem' }}>Cash on delivery</Typography><Typography sx={{ fontSize: '.75rem', color: '#726661', mt: .5 }}>Payment is due on delivery. No online payment is taken.</Typography></Box></Stack>
-                  <Alert severity="info" sx={{ fontSize: '.75rem', borderRadius: 2 }}>Card and KOKO payments are unavailable until a verified payment provider is connected. Do not enter or send card details.</Alert>
+                  <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={loading} />
                   <PolicyLinks />
                 </Box>
               </Stack>
@@ -612,7 +632,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
                   <Typography sx={{ fontSize: '.75rem', color: '#726661' }}>Estimated total due</Typography>
                   <Typography sx={{ fontSize: { xs: '1.45rem', sm: '1.6rem' }, fontWeight: 600, color: ROSE, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>Rs. {grandTotal.toFixed(2)}</Typography>
                 </Box>
-                <Typography sx={{ mt: 2, color: '#8C7C76', fontSize: '.68rem', lineHeight: 1.7 }}>Checkout submits a request for staff confirmation. Your request acknowledgement downloads when received. COD is collected on delivery.</Typography>
+                <Typography sx={{ mt: 2, color: '#8C7C76', fontSize: '.68rem', lineHeight: 1.7 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. Payment is verified with Payzy before staff accept the order.' : 'Checkout submits a request for staff confirmation. Your request acknowledgement downloads when received. COD is collected on delivery.'}</Typography>
               </Box>
             </Box>
           </DialogContent>
@@ -628,7 +648,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
               endIcon={!loading ? <ArrowForward sx={{ fontSize: 18 }} /> : undefined}
               sx={{ bgcolor: ROSE, color: 'white', fontSize: '.82rem', px: { xs: 2, sm: 3 }, minHeight: 46, borderRadius: 2.5, boxShadow: 'none', '&:hover': { bgcolor: '#74263D', boxShadow: 'none' } }}
             >
-              {loading ? 'Placing your order…' : `Place COD order · Rs. ${grandTotal.toFixed(2)}`}
+              {loading ? 'Preparing checkout…' : paymentMethod === 'PAYZY' ? `Continue to Payzy · Rs. ${grandTotal.toFixed(2)}` : `Place COD order · Rs. ${grandTotal.toFixed(2)}`}
             </Button>
           </DialogActions>
         </Box>

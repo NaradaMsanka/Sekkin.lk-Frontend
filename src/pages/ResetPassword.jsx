@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, IconButton, InputAdornment, TextField } from '@mui/material';
 import { LockOutlined, Visibility, VisibilityOff } from '@mui/icons-material';
 import api from '../services/api';
+import { clearSessionToken } from '../services/checkoutAuth';
 import { getConfirmationError, getPasswordError, readPasswordResetLink, recoveryRetryMessage } from '../content/passwordPolicy';
 import PasswordRecoveryLayout from './PasswordRecoveryLayout';
 
@@ -62,7 +63,7 @@ function ResetPasswordForm({ initialToken }) {
       // Password reset revokes server sessions. Remove this browser's old session
       // as well, but never create a new login session from the reset response.
       try {
-        localStorage.removeItem('token');
+        clearSessionToken();
         localStorage.removeItem('user');
       } catch {
         // Storage can be disabled; the server has still revoked old JWTs.

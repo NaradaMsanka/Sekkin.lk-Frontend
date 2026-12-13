@@ -18,7 +18,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Add, Close, Save } from "@mui/icons-material";
-import { API } from "../services/api";
+import api, { API } from "../services/api";
 import { formatDeliveryCharge } from "../content/delivery";
 import AdminWorkspace from "../components/admin/AdminWorkspace";
 import { ProductFormFields } from "../components/admin/AdminUi";
@@ -58,6 +58,7 @@ export default function AdminDashboard() {
   const [collectionAmount, setCollectionAmount] = useState("");
   const [actionAttested, setActionAttested] = useState(false);
   const [actionSaving, setActionSaving] = useState(false);
+  const [payzyVerifyingId, setPayzyVerifyingId] = useState(null);
   const [actionError, setActionError] = useState("");
   const actionPending = useRef(false);
 
@@ -434,6 +435,23 @@ export default function AdminDashboard() {
     }
   };
 
+  const verifyPayzy = async (order) => {
+    if (payzyVerifyingId !== null) return;
+    setPayzyVerifyingId(order.id);
+    try {
+      const { data } = await api.post(`/api/admin/orders/${order.id}/payzy-verify`);
+      if (data?.id !== order.id) throw new Error('Invalid verification response');
+      setOrders(current => current.map(saved => saved.id === order.id ? data : saved));
+      setSnack({ open: true, msg: `Payzy status checked for order #${order.id}.`, severity: 'success' });
+      await fetchAll(false);
+    } catch (error) {
+      const detail = error.response?.data?.message;
+      setSnack({ open: true, msg: typeof detail === 'string' ? detail : 'Payzy verification is unavailable. The order remains in its saved state.', severity: 'error' });
+    } finally {
+      setPayzyVerifyingId(null);
+    }
+  };
+
   return (
     <AdminWorkspace
       stats={stats}
@@ -451,6 +469,8 @@ export default function AdminDashboard() {
       stockSaving={stockSaving}
       onOrderAction={openOrderAction}
       actionSaving={actionSaving}
+      onPayzyVerify={verifyPayzy}
+      payzyVerifyingId={payzyVerifyingId}
     >
       <Dialog
         open={addingOpen}

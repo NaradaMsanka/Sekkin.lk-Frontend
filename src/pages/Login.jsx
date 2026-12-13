@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { getLoginReturn } from '../services/checkoutAuth';
+import { getLoginReturn, setSessionToken } from '../services/checkoutAuth';
 import {
   Box, Container, Card, CardContent, TextField, Button,
   Typography, InputAdornment, IconButton, Alert, Divider
@@ -32,7 +32,7 @@ export default function Login() {
       });
       if (res.ok) {
         const data = await res.json();
-        localStorage.setItem("token", data.token);
+        setSessionToken(data.token);
         const destination = getLoginReturn(location.state);
         navigate(destination.to, { replace: true, state: destination.state });
       } else {

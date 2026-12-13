@@ -16,6 +16,7 @@ import ProductQuickView from '../components/storefront/ProductQuickView';
 import BrandShowcase from '../components/storefront/BrandShowcase';
 import Reveal from '../components/storefront/Reveal';
 import api, { API, resolveImageUrl } from '../services/api';
+import { clearSessionToken } from '../services/checkoutAuth';
 
 const effectivePrice = product => product.discountPrice > 0 && product.discountPrice < product.price ? product.discountPrice : product.price;
 const gridColumns = { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' };
@@ -135,7 +136,7 @@ export default function Home() {
     if (cartStatus[product.id] === 'loading') return;
     const token = localStorage.getItem('token');
     if (!token || token === 'undefined' || token === 'null') {
-      localStorage.removeItem('token');
+      clearSessionToken();
       setToast({ message: 'Please sign in to add items to your cart.', severity: 'info' });
       return;
     }
@@ -152,7 +153,7 @@ export default function Home() {
     } catch (err) {
       setCartStatus(status => ({ ...status, [product.id]: '' }));
       if (err.response?.status === 401) {
-        localStorage.removeItem('token');
+        clearSessionToken();
         setToast({ message: 'Your session has expired. Please sign in again.', severity: 'info' });
         navigate('/login');
         return;

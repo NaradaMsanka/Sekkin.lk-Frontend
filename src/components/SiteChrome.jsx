@@ -11,6 +11,7 @@ import {
   WhatsApp, Instagram, Facebook, PhoneOutlined,
 } from '@mui/icons-material';
 import api from '../services/api';
+import { clearSessionToken } from '../services/checkoutAuth';
 import BusinessFooter from './BusinessFooter';
 import business from '../content/business.json';
 import { supportWhatsAppHref } from '../content/businessContacts';
@@ -124,7 +125,7 @@ export function Navbar() {
   }, [token]);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
+    clearSessionToken();
     setAnchorEl(null);
     setDrawerOpen(false);
     setCartState(null);

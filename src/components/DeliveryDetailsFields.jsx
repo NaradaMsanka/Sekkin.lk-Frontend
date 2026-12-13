@@ -1,6 +1,6 @@
 import { Box, TextField } from '@mui/material';
 
-export default function DeliveryDetailsFields({ value, onChange, disabled = false, idPrefix = 'checkout' }) {
+export default function DeliveryDetailsFields({ value, onChange, disabled = false, idPrefix = 'checkout', payzy = false }) {
   const field = (name, label, autoComplete, maxLength, extra = {}) => (
     <TextField
       id={`${idPrefix}-${name}`}
@@ -33,6 +33,7 @@ export default function DeliveryDetailsFields({ value, onChange, disabled = fals
       multiline: true, minRows: 2, maxRows: 5, placeholder: 'House / building number and street', sx: { gridColumn: '1 / -1' },
     })}
     {field('city', 'City', 'address-level2', 100)}
-    {field('postalCode', 'Postal code (optional)', 'postal-code', 40, { required: false })}
+    {payzy && field('state', 'Province / state', 'address-level1', 100)}
+    {field('postalCode', payzy ? 'Postal code' : 'Postal code (optional)', 'postal-code', 40, { required: payzy })}
   </Box>;
 }

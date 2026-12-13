@@ -19,8 +19,8 @@ function uuid(crypto) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-// Persist only a SHA-256 intent digest, random retry key and completion marker. Never persist the
-// address, contact fields, JWT, request body or receipt through this helper.
+// Persist only a SHA-256 intent digest, random retry key, optional Payzy order ID and completion marker.
+// Never persist address, contact fields, JWT, request body or receipt through this helper.
 export function createOrderRequestStore({ storage = () => globalThis.sessionStorage, crypto = globalThis.crypto } = {}) {
   const memory = new Map();
   return {
@@ -40,7 +40,8 @@ export function createOrderRequestStore({ storage = () => globalThis.sessionStor
           if (saved) {
             const parsed = JSON.parse(saved);
             if (!DIGEST.test(parsed?.signature) || !UUID_V4.test(parsed?.key)) throw new Error('Invalid retry information');
-            record = { signature: parsed.signature, key: parsed.key, completed: parsed.completed === true };
+            record = { signature: parsed.signature, key: parsed.key, completed: parsed.completed === true,
+              ...(Number.isSafeInteger(parsed.orderId) && parsed.orderId > 0 ? { orderId: parsed.orderId } : {}) };
           }
         }
       } catch { readable = false; }
@@ -61,6 +62,37 @@ export function createOrderRequestStore({ storage = () => globalThis.sessionStor
         storage().setItem(`${STORAGE_PREFIX}${scope}`, JSON.stringify(record));
         return { persistent: true, warning: '' };
       } catch { return { persistent: false, warning: STORAGE_WARNING }; }
+    },
+    attachOrder(scope, key, orderId) {
+      if (!['cart', 'direct'].includes(scope) || !Number.isSafeInteger(orderId) || orderId <= 0) return { persistent: false, warning: STORAGE_WARNING };
+      const record = memory.get(scope);
+      if (!record || record.key !== key) return { persistent: false, warning: STORAGE_WARNING };
+      record.orderId = orderId;
+      try {
+        storage().setItem(`${STORAGE_PREFIX}${scope}`, JSON.stringify(record));
+        return { persistent: true, warning: '' };
+      } catch { return { persistent: false, warning: STORAGE_WARNING }; }
+    },
+    completeOrder(orderId) {
+      if (!Number.isSafeInteger(orderId) || orderId <= 0) return false;
+      let matched = false;
+      for (const scope of ['cart', 'direct']) {
+        let record = memory.get(scope);
+        if (!record) {
+          try {
+            const parsed = JSON.parse(storage().getItem(`${STORAGE_PREFIX}${scope}`) || 'null');
+            if (DIGEST.test(parsed?.signature) && UUID_V4.test(parsed?.key) && parsed.orderId === orderId)
+              record = { signature: parsed.signature, key: parsed.key, completed: parsed.completed === true, orderId };
+          } catch { /* The in-memory record remains usable in this tab. */ }
+        }
+        if (record?.orderId !== orderId) continue;
+        record.completed = true;
+        memory.set(scope, record);
+        matched = true;
+        try { storage().setItem(`${STORAGE_PREFIX}${scope}`, JSON.stringify(record)); }
+        catch { /* The next purchase in this tab still gets a new key. */ }
+      }
+      return matched;
     },
   };
 }

@@ -11,10 +11,11 @@ import PolicyLinks from '../components/PolicyLinks';
 import DeliveryPricingNotice from '../components/DeliveryPricingNotice';
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
-import { getSessionToken } from '../services/checkoutAuth';
+import { clearSessionToken, getSessionToken } from '../services/checkoutAuth';
 import usePromotion from '../services/usePromotion';
 import PromoCodeField from '../components/PromoCodeField';
 import DeliveryDetailsFields from '../components/DeliveryDetailsFields';
+import PaymentMethodChoice from '../components/PaymentMethodChoice';
 import { deliveryAddress, readCheckoutDetails, validateCheckoutDetails } from '../services/checkoutDetails';
 
 const panel = { border: '1px solid #E6DBD3', borderRadius: '20px', bgcolor: '#FFFDFC', minWidth: 0 };
@@ -38,6 +39,7 @@ function CheckoutSection({ id, icon, title, description, children }) {
 export default function Checkout() {
   const navigate = useNavigate();
   const [details, setDetails] = useState(readCheckoutDetails);
+  const [paymentMethod, setPaymentMethod] = useState('COD');
   const [cart, setCart] = useState(null);
   const [cartLoading, setCartLoading] = useState(true);
   const [slowLoading, setSlowLoading] = useState(false);
@@ -64,7 +66,7 @@ export default function Checkout() {
       })
       .catch(err => {
         if (controller.signal.aborted) return;
-        if (err.response?.status === 401) { localStorage.removeItem('token'); navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
+        if (err.response?.status === 401) { clearSessionToken(); navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
         setCartError(errorMessage(err, 'We couldn’t load your order summary. Please try again.'));
       })
       .finally(() => { clearTimeout(timer); if (!controller.signal.aborted) { setCartLoading(false); setSlowLoading(false); } });
@@ -89,8 +91,9 @@ export default function Checkout() {
   const handleCheckout = async event => {
     event.preventDefault();
     if (orderPending.current || cartLoading || priceChanged || !items.length) return;
-    const validationError = validateCheckoutDetails(details);
+    const validationError = validateCheckoutDetails(details, paymentMethod === 'PAYZY');
     if (validationError) { setOrderError(validationError); return; }
+    if (!['COD', 'PAYZY'].includes(paymentMethod)) { setOrderError('Choose a payment method.'); return; }
     const token = getSessionToken();
     if (!token) { navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
     promotion.cancelCheck();
@@ -103,27 +106,39 @@ export default function Checkout() {
         customerPhone: details.phoneNumber.trim(),
         customerEmail: details.email.trim(),
         postalCode: details.postalCode.trim() || null,
+        ...(paymentMethod === 'PAYZY' ? { city: details.city.trim(), state: details.state.trim() } : {}),
       };
       const retry = await orderRequests.get('cart', {
         account: token,
         items: items.map(item => ({ productId: item.product.id, quantity: Number(item.quantity) })).sort((a, b) => Number(a.productId) - Number(b.productId)),
-        ...delivery, couponCode: code || null, expectedTotal: estimatedTotal,
+        ...delivery, paymentMethod, couponCode: code || null, expectedTotal: estimatedTotal,
       }, { newPurchase: true });
       setRetryWarning(retry.warning);
       requestSent = true;
-      const { data } = await api.post('/api/orders', {
+      const { data } = await api.post(paymentMethod === 'PAYZY' ? '/api/payments/payzy/checkout/cart' : '/api/orders', {
         ...delivery,
         couponCode: code || null,
         expectedTotal: estimatedTotal,
         cartItems: items.map(item => ({ productId: item.product.id, quantity: Number(item.quantity) })),
       }, { headers: { 'Idempotency-Key': retry.key } });
+      if (paymentMethod === 'PAYZY') {
+        if (!Number.isSafeInteger(Number(data?.orderId)) || !data?.paymentReference) throw new Error('Payzy order response is incomplete. Check My orders before trying again.');
+        const attached = orderRequests.attachOrder('cart', retry.key, Number(data.orderId));
+        if (attached.warning) setRetryWarning(attached.warning);
+        if (data.checkoutUrl) {
+          const hosted = new URL(data.checkoutUrl);
+          if (hosted.protocol !== 'https:') throw new Error('Payzy checkout address is invalid. Check My orders before trying again.');
+          window.location.assign(hosted.href);
+        } else navigate(`/payment/payzy/return?orderId=${data.orderId}`);
+        return;
+      }
       setPlacedOrder(validateOrderReceipt(data));
       const completion = orderRequests.complete('cart', retry.key);
       if (completion.warning) setRetryWarning(completion.warning);
       // This endpoint clears the cart after the order is successfully created.
       window.dispatchEvent(new CustomEvent('sekkin:cart-updated', { detail: { items: [] } }));
     } catch (err) {
-      if (err.response?.status === 401) { localStorage.removeItem('token'); navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
+      if (err.response?.status === 401) { clearSessionToken(); navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
       if (err.response?.status === 400 && promotion.quote) promotion.changeCode(promotion.code);
       const uncertain = requestSent && (!err.response || err.response.status >= 500);
       setUncertainOrder(uncertain);
@@ -161,10 +176,13 @@ export default function Checkout() {
       </Box> : <Box component="form" id="cart-checkout-form" onSubmit={handleCheckout} aria-busy={submitting} sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 340px', lg: 'minmax(0, 1fr) 380px' }, gap: { xs: 3, lg: 4 }, alignItems: 'start' }}>
         <Stack spacing={3} sx={{ minWidth: 0 }}>
           <CheckoutSection id="checkout-delivery-heading" icon={<LocationOnOutlined sx={{ fontSize: 21 }} />} title="01. Delivery details" description="Let us know where your order should arrive.">
-            <DeliveryDetailsFields value={details} onChange={setDetails} disabled={submitting} idPrefix="cart-checkout" />
+            <DeliveryDetailsFields value={details} onChange={setDetails} disabled={submitting} idPrefix="cart-checkout" payzy={paymentMethod === 'PAYZY'} />
           </CheckoutSection>
           <CheckoutSection id="checkout-coupon-heading" icon={<LocalOfferOutlined sx={{ fontSize: 21 }} />} title="02. Have a promo code?" description="Offers apply only to eligible products. Delivery charges stay unchanged.">
             <PromoCodeField promotion={promotion} disabled={submitting} />
+          </CheckoutSection>
+          <CheckoutSection id="checkout-payment-heading" icon={<LocationOnOutlined sx={{ fontSize: 21 }} />} title="03. Payment method" description="Choose how you would like to pay.">
+            <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={submitting} />
           </CheckoutSection>
         </Stack>
 
@@ -191,8 +209,8 @@ export default function Checkout() {
           {retryWarning && <Alert severity="warning" sx={{ mb: 2 }}>{retryWarning}</Alert>}
           {orderError && <Alert severity="error" sx={{ mb: 2 }}>{orderError}{uncertainOrder && <Button component={Link} to="/orders" color="inherit" size="small" sx={{ display: 'flex', mt: 1, px: 0 }}>Check my orders</Button>}</Alert>}
           {priceChanged && <Button type="button" variant="outlined" fullWidth onClick={retryCart} sx={{ mb: 2 }}>Refresh summary and review total</Button>}
-          <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged} aria-busy={submitting} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : 'Place order'}</Button>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.</Typography>
+          <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged} aria-busy={submitting} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : paymentMethod === 'PAYZY' ? 'Continue to Payzy' : 'Place order'}</Button>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. We confirm payment with Payzy before your order can be accepted.' : 'Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.'}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2, lineHeight: 1.8 }}>{submitting ? 'Please keep this page open while we confirm your order.' : 'Your order confirmation will appear here.'}</Typography>
         </Box>
       </Box>}
