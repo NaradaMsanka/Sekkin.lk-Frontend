@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { getSessionToken, readCheckoutIntent } from '../services/checkoutAuth';
+import { clearSessionToken, getSessionToken, readCheckoutIntent } from '../services/checkoutAuth';
 import { Alert, Box, Button, Chip, CircularProgress, Container, Divider, IconButton, Rating, Skeleton, Snackbar, Stack, Tab, Tabs, Typography } from '@mui/material';
 import { Add, ArrowBack, ArrowForward, Check, Favorite, FavoriteBorder, Remove, ShoppingCart } from '@mui/icons-material';
 import DirectCheckoutModal from '../components/DirectCheckoutModal';
@@ -94,7 +94,7 @@ function ProductDetailContent({ id }) {
       setCartAdded(true);
       setSnack({ message: `${qty} × ${product.name} added to your cart.`, severity: 'success' });
     } catch (err) {
-      if (err.response?.status === 401) { localStorage.removeItem('token'); navigate('/login'); return; }
+      if (err.response?.status === 401) { clearSessionToken(); navigate('/login'); return; }
       const data = err.response?.data;
       setSnack({ message: data?.message || (typeof data === 'string' ? data : 'This item could not be added. Please try again.'), severity: 'error' });
     } finally { setCartBusy(false); }

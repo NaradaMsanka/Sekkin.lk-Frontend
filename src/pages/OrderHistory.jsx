@@ -64,7 +64,7 @@ export default function OrderHistory() {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} mb={4}>
           {[
             { label: 'Total Orders', value: orders.length, color: 'primary.main' },
-            { label: 'Total Spent', value: `Rs. ${totalSpent.toFixed(2)}`, color: 'secondary.main' },
+            { label: 'Order value', value: `Rs. ${totalSpent.toFixed(2)}`, color: 'secondary.main' },
             { label: 'Delivered', value: orders.filter(o => o.status === 'DELIVERED').length, color: 'success.main' },
           ].map(stat => (
             <Card key={stat.label} elevation={0} sx={{ flex: 1, border: '1px solid', borderColor: 'divider' }}>
@@ -97,7 +97,7 @@ export default function OrderHistory() {
           <Table>
             <TableHead>
               <TableRow sx={{ bgcolor: 'background.default' }}>
-                {['Order ID', 'Date', 'Shipping Address', 'Total', 'Status'].map(h => (
+                {['Order ID', 'Date', 'Shipping Address', 'Total', 'Fulfilment', 'Payment'].map(h => (
                   <TableCell key={h} sx={{ fontWeight: 700, color: 'text.secondary', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                     {h}
                   </TableCell>
@@ -127,6 +127,22 @@ export default function OrderHistory() {
                     </TableCell>
                     <TableCell>
                       <Chip label={s.label} color={s.color} size="small" sx={{ fontWeight: 600 }} />
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{order.paymentMethod === 'PAYZY' ? 'Payzy online' : 'Cash on delivery'}</Typography>
+                      <Typography variant="caption" color={order.paymentStatus === 'PAID' ? 'success.main' : 'text.secondary'}>
+                        {order.paymentStatus === 'PENDING_COD' ? 'Due on delivery' :
+                          order.paymentStatus === 'REQUIRES_VERIFICATION' ? 'Awaiting verification' :
+                            order.paymentStatus === 'REVIEW' ? 'Payment needs manual review' :
+                              order.paymentStatus === 'PENDING' && order.paymentMethod === 'PAYZY' ? 'Awaiting Payzy confirmation' :
+                            order.paymentStatus === 'PAID' ? 'Verified paid' :
+                              order.paymentStatus === 'FAILED' ? 'Payment failed' :
+                                order.paymentStatus === 'CANCELLED' ? 'Payment cancelled' :
+                                  order.paymentStatus || 'Status unavailable'}
+                      </Typography>
+                      {order.paymentMethod === 'PAYZY' && order.paymentStatus !== 'PAID' &&
+                        <Button size="small" sx={{ display: 'block', mt: 0.5, px: 0 }}
+                          onClick={() => navigate(`/payment/payzy/return?orderId=${order.id}`)}>Check payment</Button>}
                     </TableCell>
                   </TableRow>
                 );

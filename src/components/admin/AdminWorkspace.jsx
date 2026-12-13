@@ -23,6 +23,7 @@ import {
 import {
   Add,
   CheckCircleOutlined,
+  ContentCopyOutlined,
   EditOutlined,
   DeleteOutlined,
   Inventory2Outlined,
@@ -65,12 +66,35 @@ const orderStatuses = [
 const readableStatus = (status) =>
   status.charAt(0) + status.slice(1).toLowerCase();
 const paymentLabel = (order) => {
-  if (order.paymentStatus === "PAID") return "Payment collected";
+  if (order.paymentStatus === "PAID") {
+    if (order.paymentMethod === "PAYZY") return order.paymentVerificationResult === "AUTHENTICATED_SUCCESS" && order.paymentVerifiedAt
+      ? "Payzy payment verified" : "Payzy payment needs review";
+    return "Payment collected";
+  }
+  if (order.paymentStatus === "REQUIRES_VERIFICATION") return "Payzy awaiting verification";
+  if (order.paymentStatus === "REVIEW") return "Payzy payment needs manual review";
+  if (order.paymentStatus === "PENDING" && order.paymentMethod === "PAYZY") return "Payzy payment pending";
+  if (order.paymentStatus === "FAILED") return "Payment failed";
+  if (order.paymentStatus === "CANCELLED" && order.paymentMethod === "PAYZY") return "Payzy payment cancelled";
   if (order.status === "CANCELLED" && order.paymentStatus === "PENDING_COD")
     return "COD not collected";
   if (order.paymentStatus === "PENDING_COD") return "COD awaiting collection";
   return order.paymentStatus || "Payment unrecorded";
 };
+
+function CopyableReference({ label, value }) {
+  const [copied, setCopied] = useState(false);
+  if (!value) return null;
+  return <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+    <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{label}: {value}</Typography>
+    <Tooltip title={copied ? 'Copied' : 'Copy reference'}>
+      <IconButton size="small" aria-label={`Copy ${label}`} onClick={async () => {
+        try { await navigator.clipboard.writeText(String(value)); setCopied(true); }
+        catch { setCopied(false); }
+      }}><ContentCopyOutlined fontSize="inherit" /></IconButton>
+    </Tooltip>
+  </Stack>;
+}
 
 function SectionHeading({ title, description, action }) {
   return (
@@ -157,6 +181,8 @@ export default function AdminWorkspace({
   stockSaving,
   onOrderAction,
   actionSaving,
+  onPayzyVerify,
+  payzyVerifyingId,
   children,
 }) {
   const [tab, setTab] = useState(0);
@@ -164,6 +190,7 @@ export default function AdminWorkspace({
   const [orderSearch, setOrderSearch] = useState("");
   const [stockSearch, setStockSearch] = useState("");
   const [orderFilter, setOrderFilter] = useState("ALL");
+  const [paymentFilter, setPaymentFilter] = useState("ALL");
   const [stockFilter, setStockFilter] = useState("ALL");
   const [pages, setPages] = useState({ products: 0, inventory: 0, orders: 0 });
   const [pageSizes, setPageSizes] = useState({
@@ -220,12 +247,20 @@ export default function AdminWorkspace({
   const visibleOrders = sortedOrders.filter(
     (order) =>
       (orderFilter === "ALL" || order.status === orderFilter) &&
+      (paymentFilter === "ALL" ||
+        (paymentFilter === "PAYZY" && order.paymentMethod === "PAYZY") ||
+        (paymentFilter === "PAYZY_PENDING" && order.paymentMethod === "PAYZY" && order.paymentStatus !== "PAID") ||
+        (paymentFilter === "PAYZY_REVIEW" && order.paymentMethod === "PAYZY" && (order.paymentStatus === "REVIEW" || Boolean(order.paymentVerificationIssue))) ||
+        (paymentFilter === "COD" && order.paymentMethod === "COD")) &&
       [
         order.id,
         order.customerName,
         order.customerEmail,
         order.user?.email,
         order.customerPhone,
+        order.paymentReference,
+        order.providerTransactionId,
+        ...(order.payzyOrderNumbers || []),
       ].some((value) =>
         String(value ?? "")
           .toLowerCase()
@@ -1241,7 +1276,7 @@ export default function AdminWorkspace({
                 sx={{ gap: 2, justifyContent: "space-between", p: 2.5 }}
               >
                 <SearchField
-                  label="Search orders or customers"
+                  label="Search orders, customers or Payzy references"
                   value={orderSearch}
                   onChange={(value) => {
                     setOrderSearch(value);
@@ -1267,6 +1302,17 @@ export default function AdminWorkspace({
                         {readableStatus(status)} ({orderCount(status)})
                       </MenuItem>
                     ))}
+                  </Select>
+                </FormControl>
+                <FormControl size="small" sx={{ minWidth: 190 }}>
+                  <InputLabel id="payment-filter-label">Payment</InputLabel>
+                  <Select labelId="payment-filter-label" label="Payment" value={paymentFilter}
+                    onChange={(event) => { setPaymentFilter(event.target.value); resetPage("orders"); }}>
+                    <MenuItem value="ALL">All payments</MenuItem>
+                    <MenuItem value="COD">Cash on delivery</MenuItem>
+                    <MenuItem value="PAYZY">Payzy orders</MenuItem>
+                    <MenuItem value="PAYZY_PENDING">Payzy unverified</MenuItem>
+                    <MenuItem value="PAYZY_REVIEW">Payzy review queue</MenuItem>
                   </Select>
                 </FormControl>
               </Stack>
@@ -1408,6 +1454,32 @@ export default function AdminWorkspace({
                                   Method: {order.paymentMethod}
                                 </Typography>
                               )}
+                            {order.paymentReference && (
+                              <Box sx={{ mt: 1, overflowWrap: 'anywhere' }}>
+                                <CopyableReference label="Merchant x_order_id" value={order.paymentReference} />
+                                {(order.payzyObservations?.length ? order.payzyObservations
+                                  : (order.payzyOrderNumbers || []).map(providerReference => ({ providerReference }))).map(observation =>
+                                  <Box key={observation.providerReference} sx={{ mt: 0.5 }}>
+                                    <CopyableReference label="Payzy order number" value={observation.providerReference} />
+                                    {observation.reportedAmount != null && <Typography variant="caption" sx={{ display: 'block' }}>Provider record amount: {formatMoney(observation.reportedAmount)}</Typography>}
+                                    {observation.providerCreatedAt && <Typography variant="caption" sx={{ display: 'block' }}>Provider record created: {observation.providerCreatedAt.replace('T', ' ').slice(0, 19)}</Typography>}
+                                  </Box>)}
+                                <Typography variant="caption" sx={{ display: 'block' }}>Merchandise before coupon: {order.paymentProductSubtotal == null ? 'Unavailable' : formatMoney(order.paymentProductSubtotal)}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Coupon discount: {formatMoney(order.couponDiscount)}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Delivery: {formatMoney(order.deliveryCharge)}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Total payable: {formatMoney(order.paymentExpectedAmount)} {order.paymentCurrency}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Verified provider amount: {order.paymentReportedAmount == null ? 'Not verified' : formatMoney(order.paymentReportedAmount)}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Environment: {order.paymentTestMode === 'on' ? 'Payzy test' : order.paymentTestMode === 'off' ? 'Payzy live' : 'Unknown'}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Checkout: {order.paymentCheckoutState || 'Unknown'}</Typography>
+                                {order.paymentCartCheckout && <Typography variant="caption" sx={{ display: 'block' }}>Purchased cart items: {order.paymentCartClearedAt ? 'Cleared after verification' : 'Awaiting cleanup'}</Typography>}
+                                <Typography variant="caption" sx={{ display: 'block' }}>Created: {formatDate(order.paymentCreatedAt)}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Verification: {order.paymentVerificationResult || 'Not independently verified'}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Source: {order.paymentVerificationSource || 'None'}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Last checked: {order.paymentLastCheckedAt ? order.paymentLastCheckedAt.replace('T', ' ').slice(0, 19) : 'Not checked'}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>Verified: {order.paymentVerifiedAt ? order.paymentVerifiedAt.replace('T', ' ').slice(0, 19) : 'Not verified'}</Typography>
+                                {order.paymentVerificationIssue && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>Review issue: {order.paymentVerificationIssue}</Typography>}
+                              </Box>
+                            )}
                             {(order.acceptanceReference ||
                               order.codCollectionReference) && (
                               <Box
@@ -1469,13 +1541,21 @@ export default function AdminWorkspace({
                                   variant="outlined"
                                   disabled={
                                     actionSaving ||
-                                    order.inventoryReserved !== true
+                                    order.inventoryReserved !== true ||
+                                    (order.paymentMethod === "PAYZY" && order.paymentStatus !== "PAID")
                                   }
                                   onClick={() =>
                                     onOrderAction(order, "acceptance")
                                   }
                                 >
                                   Verify & accept
+                                </Button>
+                              )}
+                              {order.paymentMethod === "PAYZY" && (
+                                <Button size="small" variant="outlined" startIcon={<Refresh />}
+                                  disabled={actionSaving || payzyVerifyingId !== null}
+                                  onClick={() => onPayzyVerify(order)}>
+                                  {payzyVerifyingId === order.id ? 'Checking Payzy…' : 'Verify with Payzy'}
                                 </Button>
                               )}
                               {allowedOrderTransitions(order.status).length >
@@ -1539,7 +1619,7 @@ export default function AdminWorkspace({
                                   variant="caption"
                                   sx={{ color: "text.secondary" }}
                                 >
-                                  No available actions
+                                  {order.paymentMethod === 'PAYZY' ? 'Only Payzy verification remains available' : 'No available actions'}
                                 </Typography>
                               )}
                             </Stack>

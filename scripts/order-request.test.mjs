@@ -63,6 +63,19 @@ test('a completed request remains replayable until an explicit new purchase star
   assert.equal((await afterRefresh.get('direct', intent, { newPurchase: true })).key, nextPurchase.key, 'an uncertain new purchase retains its key');
 });
 
+test('a verified Payzy order completes only its matching checkout after a browser return', async () => {
+  const session = storage();
+  const firstTab = createOrderRequestStore({ storage: () => session, crypto: webcrypto });
+  const direct = await firstTab.get('direct', intent);
+  const cart = await firstTab.get('cart', { ...intent, items: [1] });
+  assert.equal(firstTab.attachOrder('direct', direct.key, 17).persistent, true);
+  assert.equal(firstTab.attachOrder('cart', cart.key, 18).persistent, true);
+  const returnedTab = createOrderRequestStore({ storage: () => session, crypto: webcrypto });
+  assert.equal(returnedTab.completeOrder(17), true);
+  assert.equal((await returnedTab.get('direct', intent, { newPurchase: true })).key !== direct.key, true);
+  assert.equal((await returnedTab.get('cart', { ...intent, items: [1] }, { newPurchase: true })).key, cart.key);
+});
+
 test('blocked or full storage uses stable in-memory retry protection with an explicit refresh warning', async () => {
   for (const session of [null, { getItem() { throw new Error('blocked'); }, setItem() {} }, { getItem() { return null; }, setItem() { throw new Error('full'); } }]) {
     const store = createOrderRequestStore({ storage: () => session, crypto: webcrypto });

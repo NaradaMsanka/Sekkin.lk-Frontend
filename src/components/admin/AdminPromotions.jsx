@@ -34,7 +34,11 @@ export default function AdminPromotions({ products = [], refreshKey }) {
     } catch (error) { setLoadError(message(error, 'Could not load promo codes. Please retry.')); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { void loadPromotions(); }, [loadPromotions, refreshKey]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => { if (active) void loadPromotions(); });
+    return () => { active = false; };
+  }, [loadPromotions, refreshKey]);
 
   const openEditor = (promotion = null) => {
     setEditingId(promotion?.id ?? null);

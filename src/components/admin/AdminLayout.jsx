@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { clearSessionToken } from '../../services/checkoutAuth';
 import {
   Avatar,
   Box,
@@ -198,7 +199,7 @@ export default function AdminLayout({
 }) {
   const navigate = useNavigate();
   const logout = () => {
-    localStorage.removeItem("token");
+    clearSessionToken();
     navigate("/login");
   };
 
