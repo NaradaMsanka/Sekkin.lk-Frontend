@@ -12,6 +12,7 @@ import DeliveryPricingNotice from '../components/DeliveryPricingNotice';
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
 import { clearSessionToken, getSessionToken } from '../services/checkoutAuth';
+import useDeliveryFee from '../services/useDeliveryFee';
 import usePromotion from '../services/usePromotion';
 import PromoCodeField from '../components/PromoCodeField';
 import DeliveryDetailsFields from '../components/DeliveryDetailsFields';
@@ -52,6 +53,7 @@ export default function Checkout() {
   const [retryWarning, setRetryWarning] = useState('');
   const [priceChanged, setPriceChanged] = useState(false);
   const orderPending = useRef(false);
+  const deliveryFee = useDeliveryFee();
 
   useEffect(() => {
     const token = getSessionToken();
@@ -79,18 +81,24 @@ export default function Checkout() {
     return () => clearTimeout(timer);
   }, [placedOrder, navigate]);
 
-  const retryCart = () => { setCartLoading(true); setSlowLoading(false); setCartError(''); setPriceChanged(false); setOrderError(''); setRequest(value => value + 1); };
   const items = cart?.items || [];
   const itemCount = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   const subtotal = Number(cart?.totalPrice || 0);
   const promotion = usePromotion(items.map(item => ({ productId: item.product.id, quantity: item.quantity,
     unitPrice: Number(item.price) / Number(item.quantity) })), { from: '/checkout', loginRequired: true }, () => setPriceChanged(true));
+  const retryCart = () => {
+    setCartLoading(true); setSlowLoading(false); setCartError(''); setPriceChanged(false); setOrderError('');
+    setRequest(value => value + 1);
+    deliveryFee.refresh();
+    if (promotion.quote) promotion.changeCode(promotion.code);
+  };
   const code = promotion.quote?.couponCode || null;
-  const { couponDiscount: discount, deliveryCharge, total: estimatedTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, items.length > 0);
+  const { couponDiscount: discount, deliveryCharge, total: estimatedTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, items.length > 0, deliveryFee.deliveryCharge);
+  const effectiveDeliveryEnabled = promotion.quote ? Number(deliveryCharge) > 0 : deliveryFee.enabled;
 
   const handleCheckout = async event => {
     event.preventDefault();
-    if (orderPending.current || cartLoading || priceChanged || !items.length) return;
+    if (orderPending.current || cartLoading || deliveryFee.loading || priceChanged || !items.length) return;
     const validationError = validateCheckoutDetails(details, paymentMethod === 'PAYZY');
     if (validationError) { setOrderError(validationError); return; }
     if (!['COD', 'PAYZY'].includes(paymentMethod)) { setOrderError('Choose a payment method.'); return; }
@@ -201,7 +209,7 @@ export default function Checkout() {
             <Typography variant="body2" color="text.secondary">Delivery Charge</Typography><Typography variant="body2" sx={{ textAlign: 'right' }}>{formatDeliveryCharge(deliveryCharge)}</Typography>
             {discount > 0 && <><Typography variant="body2" sx={{ color: 'success.main', overflowWrap: 'anywhere' }}>Coupon ({code})</Typography><Typography id="checkout-discount" variant="body2" sx={{ color: 'success.main', textAlign: 'right', whiteSpace: 'nowrap' }}>− {money(discount)}</Typography></>}
           </Box>
-          <DeliveryPricingNotice />
+          <DeliveryPricingNotice enabled={effectiveDeliveryEnabled} deliveryCharge={deliveryCharge} />
           <Divider sx={{ my: 3 }} />
           <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 2 }}><Typography sx={{ fontSize: '.9rem', fontWeight: 500 }}>Estimated total</Typography><Typography id="checkout-total" aria-live="polite" sx={{ color: 'primary.main', fontSize: '1.4rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{money(estimatedTotal)}</Typography></Box>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.8, mb: 3 }}>Discounts and availability are confirmed when you place your order.</Typography>
@@ -209,7 +217,7 @@ export default function Checkout() {
           {retryWarning && <Alert severity="warning" sx={{ mb: 2 }}>{retryWarning}</Alert>}
           {orderError && <Alert severity="error" sx={{ mb: 2 }}>{orderError}{uncertainOrder && <Button component={Link} to="/orders" color="inherit" size="small" sx={{ display: 'flex', mt: 1, px: 0 }}>Check my orders</Button>}</Alert>}
           {priceChanged && <Button type="button" variant="outlined" fullWidth onClick={retryCart} sx={{ mb: 2 }}>Refresh summary and review total</Button>}
-          <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged} aria-busy={submitting} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : paymentMethod === 'PAYZY' ? 'Continue to Payzy' : 'Place order'}</Button>
+          <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged || deliveryFee.loading} aria-busy={submitting || deliveryFee.loading} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : paymentMethod === 'PAYZY' ? 'Continue to Payzy' : 'Place order'}</Button>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. We confirm payment with Payzy before your order can be accepted.' : 'Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.'}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2, lineHeight: 1.8 }}>{submitting ? 'Please keep this page open while we confirm your order.' : 'Your order confirmation will appear here.'}</Typography>
         </Box>

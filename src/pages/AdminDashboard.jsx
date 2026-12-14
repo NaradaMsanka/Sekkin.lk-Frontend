@@ -19,7 +19,8 @@ import {
 } from "@mui/material";
 import { Add, Close, Save } from "@mui/icons-material";
 import api, { API } from "../services/api";
-import { formatDeliveryCharge } from "../content/delivery";
+import { fixedDeliveryCharge, formatDeliveryCharge } from "../content/delivery";
+import { DELIVERY_FEE_EVENT } from "../services/useDeliveryFee";
 import AdminWorkspace from "../components/admin/AdminWorkspace";
 import { ProductFormFields } from "../components/admin/AdminUi";
 
@@ -53,6 +54,13 @@ export default function AdminDashboard() {
   });
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [deliveryFeeSetting, setDeliveryFeeSetting] = useState({
+    enabled: true,
+    deliveryCharge: fixedDeliveryCharge,
+    updatedAt: null,
+    updatedBy: null,
+  });
+  const [deliveryFeeSaving, setDeliveryFeeSaving] = useState(false);
   const [orderAction, setOrderAction] = useState(null);
   const [actionReference, setActionReference] = useState("");
   const [collectionAmount, setCollectionAmount] = useState("");
@@ -101,10 +109,11 @@ export default function AdminDashboard() {
     setError("");
     try {
       const headers = getAuthHeaders();
-      const [statsRes, prodsRes, ordersRes] = await Promise.all([
+      const [statsRes, prodsRes, ordersRes, deliveryRes] = await Promise.all([
         axios.get(`${API}/admin/dashboard`, headers),
         axios.get(`${API}/products`),
         axios.get(`${API}/admin/orders`, headers),
+        axios.get(`${API}/admin/settings/delivery-fee`, headers).catch(() => null),
       ]);
       if (
         !statsRes.data ||
@@ -116,6 +125,9 @@ export default function AdminDashboard() {
       setStats(statsRes.data);
       setProducts(prodsRes.data);
       setOrders(ordersRes.data);
+      if (deliveryRes?.data && typeof deliveryRes.data.enabled === "boolean") {
+        setDeliveryFeeSetting(deliveryRes.data);
+      }
       setLastUpdated(new Date());
     } catch (e) {
       setError(
@@ -435,6 +447,40 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleToggleDeliveryFee = async (nextEnabled) => {
+    if (deliveryFeeSaving) return;
+    setDeliveryFeeSaving(true);
+    try {
+      const { data } = await api.put("/api/admin/settings/delivery-fee", {
+        enabled: Boolean(nextEnabled),
+      });
+      if (!data || typeof data.enabled !== "boolean") {
+        throw new Error("Invalid delivery fee response");
+      }
+      setDeliveryFeeSetting(data);
+      window.dispatchEvent(new CustomEvent(DELIVERY_FEE_EVENT, { detail: data }));
+      setSnack({
+        open: true,
+        msg: data.enabled
+          ? `Delivery fee enabled (${formatDeliveryCharge(data.deliveryCharge)} per order).`
+          : "Delivery fee turned off. New orders will get free delivery (Rs. 0.00).",
+        severity: "success",
+      });
+    } catch (e) {
+      const detail = e.response?.data?.message || e.response?.data;
+      setSnack({
+        open: true,
+        msg:
+          typeof detail === "string"
+            ? detail
+            : "Could not update the delivery fee setting. Please try again.",
+        severity: "error",
+      });
+    } finally {
+      setDeliveryFeeSaving(false);
+    }
+  };
+
   const verifyPayzy = async (order) => {
     if (payzyVerifyingId !== null) return;
     setPayzyVerifyingId(order.id);
@@ -471,6 +517,9 @@ export default function AdminDashboard() {
       actionSaving={actionSaving}
       onPayzyVerify={verifyPayzy}
       payzyVerifyingId={payzyVerifyingId}
+      deliveryFeeSetting={deliveryFeeSetting}
+      deliveryFeeSaving={deliveryFeeSaving}
+      onToggleDeliveryFee={handleToggleDeliveryFee}
     >
       <Dialog
         open={addingOpen}

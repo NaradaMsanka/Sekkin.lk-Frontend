@@ -10,6 +10,7 @@ import api from '../services/api';
 import { clearSessionToken } from '../services/checkoutAuth';
 import DeliveryPricingNotice from '../components/DeliveryPricingNotice';
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
+import useDeliveryFee from '../services/useDeliveryFee';
 
 const border = '#E6DBD3';
 const panel = { border: `1px solid ${border}`, borderRadius: '20px', bgcolor: '#FFFDFC' };
@@ -31,6 +32,7 @@ export default function Cart() {
   const [busyProduct, setBusyProduct] = useState(null);
   const [notice, setNotice] = useState('');
   const mutationPending = useRef(false);
+  const deliveryFee = useDeliveryFee();
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -57,7 +59,7 @@ export default function Cart() {
     return () => { controller.abort(); clearTimeout(slowTimer); };
   }, [navigate, request]);
 
-  const refresh = () => { setLoading(true); setSlowLoading(false); setError(''); setRequest(value => value + 1); };
+  const refresh = () => { setLoading(true); setSlowLoading(false); setError(''); setRequest(value => value + 1); deliveryFee.refresh(); };
 
   const updateItem = async (productId, quantity) => {
     if (mutationPending.current || (quantity !== undefined && quantity < 1)) return;
@@ -81,7 +83,7 @@ export default function Cart() {
 
   const items = cart?.items || [];
   const itemCount = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  const totals = estimateOrderTotals(cart?.totalPrice || 0, 0, items.length > 0);
+  const totals = estimateOrderTotals(cart?.totalPrice || 0, 0, items.length > 0, deliveryFee.deliveryCharge);
   const updating = busyProduct !== null;
 
   return (
@@ -165,7 +167,7 @@ export default function Cart() {
             <Typography variant="body2" color="text.secondary">Subtotal ({itemCount} {itemCount === 1 ? 'item' : 'items'})</Typography><Typography variant="body2" sx={{ textAlign: 'right' }}>{money(cart.totalPrice)}</Typography>
             <Typography variant="body2" color="text.secondary">Delivery Charge</Typography><Typography variant="body2" sx={{ textAlign: 'right' }}>{formatDeliveryCharge(totals.deliveryCharge)}</Typography>
           </Box>
-          <DeliveryPricingNotice />
+          <DeliveryPricingNotice enabled={deliveryFee.enabled} deliveryCharge={deliveryFee.deliveryCharge} />
           <Divider sx={{ my: 3 }} />
           <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 1, mb: 3 }}>
             <Typography sx={{ fontWeight: 500 }}>Estimated total</Typography><Typography id="cart-total" aria-live="polite" sx={{ fontSize: { xs: '1.3rem', sm: '1.45rem' }, fontWeight: 600, color: 'primary.main', whiteSpace: 'nowrap' }}>{money(totals.total)}</Typography>

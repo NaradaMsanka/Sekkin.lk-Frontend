@@ -21,16 +21,14 @@ export default function PayzyReturn() {
     let checks = 0;
     const check = async () => {
       try {
-        const { data } = checks === 0
-          ? await api.post(`/api/payments/payzy/orders/${orderId}/verify`)
-          : await api.get(`/api/payments/payzy/orders/${orderId}/status`);
+        const { data } = await api.post(`/api/payments/payzy/orders/${orderId}/verify`);
         if (!active) return;
         if (data?.orderId !== orderId || typeof data?.paymentStatus !== 'string') throw new Error('Invalid payment status response');
         if (data.paymentStatus === 'PAID') orderRequests.completeOrder(orderId);
         setResult(data); setError('');
         checks += 1;
-        if (checks < 5 && ['PENDING', 'PROCESSING', 'REQUIRES_VERIFICATION', 'REVIEW'].includes(data.paymentStatus)) {
-          timer = setTimeout(check, 3000);
+        if (checks < 6 && ['PENDING', 'PROCESSING', 'REQUIRES_VERIFICATION'].includes(data.paymentStatus)) {
+          timer = setTimeout(check, 5000);
         }
       } catch (failure) {
         if (!active) return;

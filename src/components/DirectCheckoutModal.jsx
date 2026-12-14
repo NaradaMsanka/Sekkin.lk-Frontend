@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { checkoutLoginState, clearSessionToken, getSessionToken } from '../services/checkoutAuth';
+import useDeliveryFee from '../services/useDeliveryFee';
 import usePromotion from '../services/usePromotion';
 import PromoCodeField from './PromoCodeField';
 import DeliveryDetailsFields from './DeliveryDetailsFields';
@@ -110,12 +111,14 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
 
   const subtotal = unitPrice * qty;
 
+  const deliveryFee = useDeliveryFee(open);
   const promotion = usePromotion([{ productId: product.id, quantity: qty, unitPrice }], checkoutLoginState(product, qty), () => setPriceChanged(true));
-  const { couponDiscount, deliveryCharge, total: grandTotal } = promotion.quote || estimateOrderTotals(subtotal);
+  const { couponDiscount, deliveryCharge, total: grandTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, true, deliveryFee.deliveryCharge);
+  const effectiveDeliveryEnabled = promotion.quote ? Number(deliveryCharge) > 0 : deliveryFee.enabled;
 
   const handleSubmitOrder = async (e) => {
     e.preventDefault();
-    if (orderPending.current || priceChanged) return;
+    if (orderPending.current || priceChanged || deliveryFee.loading) return;
     const token = getSessionToken();
     if (!token) { navigate('/login', { replace: true, state: checkoutLoginState(product, qty) }); return; }
     setErrorMessage('');
@@ -210,6 +213,8 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       const { data } = await axios.get(`${API_BASE_URL}/api/products/${product.id}`);
       if (!data || Number(data.id) !== Number(product.id) || !Number.isFinite(Number(data.price))) throw new Error('Invalid product response');
       setProduct(data);
+      deliveryFee.refresh();
+      if (promotion.quote) promotion.changeCode(promotion.code);
       setPriceChanged(false);
       setErrorMessage('Product details refreshed. Review the displayed total before submitting your request again.');
     } catch {
@@ -622,7 +627,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
                   <SummaryRow label="Delivery Charge">{formatDeliveryCharge(deliveryCharge)}</SummaryRow>
                   {couponDiscount > 0 && <SummaryRow label="Coupon savings" highlight>− Rs. {couponDiscount.toFixed(2)}</SummaryRow>}
                 </Stack>
-                <DeliveryPricingNotice />
+                <DeliveryPricingNotice enabled={effectiveDeliveryEnabled} deliveryCharge={deliveryCharge} />
 
                 <Box sx={{ my: 2.5, pt: 2.5, borderTop: `1px solid ${BORDER}` }}>
                   <Typography sx={{ fontSize: '.75rem', color: '#726661', mb: 1.5, display: 'flex', alignItems: 'center', gap: .75 }}><LocalOffer sx={{ fontSize: 15 }} /> Have a discount code?</Typography>
@@ -642,8 +647,8 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
             <Button
               type="submit"
               variant="contained"
-              disabled={loading || priceChanged}
-              aria-busy={loading}
+              disabled={loading || priceChanged || deliveryFee.loading}
+              aria-busy={loading || deliveryFee.loading}
               startIcon={loading ? <CircularProgress size={17} color="inherit" /> : undefined}
               endIcon={!loading ? <ArrowForward sx={{ fontSize: 18 }} /> : undefined}
               sx={{ bgcolor: ROSE, color: 'white', fontSize: '.82rem', px: { xs: 2, sm: 3 }, minHeight: 46, borderRadius: 2.5, boxShadow: 'none', '&:hover': { bgcolor: '#74263D', boxShadow: 'none' } }}

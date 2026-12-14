@@ -4,6 +4,8 @@ import {
   Box,
   Button,
   Card,
+  Chip,
+  CircularProgress,
   FormControl,
   IconButton,
   InputLabel,
@@ -11,6 +13,7 @@ import {
   Select,
   Skeleton,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -27,6 +30,7 @@ import {
   EditOutlined,
   DeleteOutlined,
   Inventory2Outlined,
+  LocalShippingOutlined,
   PaymentsOutlined,
   ReceiptLongOutlined,
   Refresh,
@@ -183,6 +187,9 @@ export default function AdminWorkspace({
   actionSaving,
   onPayzyVerify,
   payzyVerifyingId,
+  deliveryFeeSetting,
+  deliveryFeeSaving,
+  onToggleDeliveryFee,
   children,
 }) {
   const [tab, setTab] = useState(0);
@@ -465,6 +472,138 @@ export default function AdminWorkspace({
                   ),
                 )}
               </Box>
+
+              {onToggleDeliveryFee && (
+                <Card sx={{ p: 2.5, mb: 3 }}>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={2}
+                    sx={{
+                      alignItems: { xs: "flex-start", sm: "center" },
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <Stack
+                      direction="row"
+                      spacing={1.75}
+                      sx={{ alignItems: "flex-start", minWidth: 0 }}
+                    >
+                      <Box
+                        sx={{
+                          display: "grid",
+                          placeItems: "center",
+                          width: 38,
+                          height: 38,
+                          flexShrink: 0,
+                          borderRadius: 1,
+                          bgcolor:
+                            deliveryFeeSetting?.enabled === false
+                              ? "#EDF6F0"
+                              : "#F8EEF1",
+                          color:
+                            deliveryFeeSetting?.enabled === false
+                              ? "#28734F"
+                              : "#8F344D",
+                        }}
+                      >
+                        <LocalShippingOutlined sx={{ fontSize: 20 }} />
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          useFlexGap
+                          sx={{
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            mb: 0.5,
+                          }}
+                        >
+                          <Typography
+                            component="h2"
+                            variant="h2"
+                            sx={{ fontSize: "1rem" }}
+                          >
+                            Store delivery fee
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={
+                              deliveryFeeSetting?.enabled === false
+                                ? "OFF · Free delivery (Rs. 0.00)"
+                                : `ON · ${formatDeliveryCharge(deliveryFeeSetting?.deliveryCharge ?? 400)}`
+                            }
+                            sx={{
+                              fontWeight: 600,
+                              fontSize: ".72rem",
+                              bgcolor:
+                                deliveryFeeSetting?.enabled === false
+                                  ? "#EDF6F0"
+                                  : "#F8EEF1",
+                              color:
+                                deliveryFeeSetting?.enabled === false
+                                  ? "#28734F"
+                                  : "#8F344D",
+                            }}
+                          />
+                        </Stack>
+                        <Typography
+                          variant="body2"
+                          sx={{ color: "text.secondary", fontSize: ".8rem" }}
+                        >
+                          Applies immediately to new Cart, Buy Now, COD, and
+                          Payzy orders. Past orders keep their recorded delivery
+                          fee.
+                        </Typography>
+                        {deliveryFeeSetting?.updatedAt && (
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              display: "block",
+                              mt: 0.5,
+                            }}
+                          >
+                            Last updated{" "}
+                            {formatDate(deliveryFeeSetting.updatedAt)}
+                            {deliveryFeeSetting.updatedBy
+                              ? ` by ${deliveryFeeSetting.updatedBy}`
+                              : ""}
+                          </Typography>
+                        )}
+                      </Box>
+                    </Stack>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        flexShrink: 0,
+                        alignSelf: { xs: "flex-end", sm: "center" },
+                      }}
+                    >
+                      {deliveryFeeSaving && <CircularProgress size={16} />}
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: 500, color: "text.secondary" }}
+                      >
+                        {deliveryFeeSetting?.enabled === false ? "Off" : "On"}
+                      </Typography>
+                      <Switch
+                        checked={deliveryFeeSetting?.enabled !== false}
+                        disabled={deliveryFeeSaving}
+                        onChange={(event) =>
+                          onToggleDeliveryFee(event.target.checked)
+                        }
+                        slotProps={{
+                          input: { "aria-label": "Toggle store delivery fee" },
+                        }}
+                        color="primary"
+                      />
+                    </Stack>
+                  </Stack>
+                </Card>
+              )}
 
               <Box
                 sx={{
