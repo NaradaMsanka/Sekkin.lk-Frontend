@@ -13,6 +13,7 @@ export default function PayzyReturn() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [polling, setPolling] = useState(Boolean(orderId));
 
   useEffect(() => {
     if (!orderId) return;
@@ -28,10 +29,14 @@ export default function PayzyReturn() {
         setResult(data); setError('');
         checks += 1;
         if (checks < 6 && ['PENDING', 'PROCESSING', 'REQUIRES_VERIFICATION'].includes(data.paymentStatus)) {
+          setPolling(true);
           timer = setTimeout(check, 5000);
+        } else {
+          setPolling(false);
         }
       } catch (failure) {
         if (!active) return;
+        setPolling(false);
         setError(failure.response?.status === 401 ? 'Please sign in to check your payment.' : 'Payment status could not be checked. Your order may still be awaiting verification.');
       }
     };
@@ -41,6 +46,7 @@ export default function PayzyReturn() {
 
   const status = result?.paymentStatus;
   const paid = status === 'PAID';
+  const testVerified = status === 'REVIEW' && result?.verificationIssue === 'TEST_PAYMENT_NO_FULFILLMENT';
   const stopped = ['FAILED', 'CANCELLED', 'EXPIRED'].includes(status);
   const recheck = async () => {
     if (!orderId || checking) return;
@@ -59,14 +65,16 @@ export default function PayzyReturn() {
       <Typography component="h1" sx={{ fontFamily: 'Georgia, serif', fontSize: { xs: '2rem', sm: '2.5rem' }, mb: 2 }}>Payzy payment</Typography>
       {!orderId ? <Alert severity="warning">No valid order reference was provided. Check My orders for your order.</Alert>
         : error ? <Alert severity="warning">{error}</Alert>
-          : !result ? <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 2 }}><CircularProgress size={22} />Checking payment status for order #{orderId}…</Box>
+          : !result || (polling && ['PENDING', 'PROCESSING'].includes(status))
+            ? <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 2 }}><CircularProgress size={22} />Confirming payment with Payzy for order #{orderId}…</Box>
             : paid ? <Alert severity="success">Payment for order #{orderId} was verified by the store.</Alert>
-              : stopped ? <Alert severity="warning">Payment for order #{orderId} is {status.toLowerCase()}. The order has not been marked paid.</Alert>
-                : ['REQUIRES_VERIFICATION', 'REVIEW'].includes(status) ? <Alert severity="warning">Payment for order #{orderId} needs review. Please check My orders or contact support with your payment reference. Do not pay again yet.</Alert>
-                  : <Alert severity="info">Payment for order #{orderId} is pending. Please check again later; returning to this page is not proof of payment.</Alert>}
+              : testVerified ? <Alert severity="info">Payzy test payment for order #{orderId} was verified in test mode. Test payments are not marked paid for live fulfilment.</Alert>
+                : stopped ? <Alert severity="warning">Payment for order #{orderId} is {status.toLowerCase()}. The order has not been marked paid.</Alert>
+                  : ['REQUIRES_VERIFICATION', 'REVIEW'].includes(status) ? <Alert severity="warning">Payment for order #{orderId} needs review. Please check My orders or contact support with your payment reference. Do not pay again yet.</Alert>
+                    : <Alert severity="info">Payment for order #{orderId} is pending. Please check again later; returning to this page is not proof of payment.</Alert>}
       {result?.paymentReference && <Typography variant="body2" sx={{ mt: 2, overflowWrap: 'anywhere' }}>Reference: {result.paymentReference}</Typography>}
-      {result?.verificationIssue && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Reconciliation: {result.verificationIssue.replaceAll('_', ' ').toLowerCase()}</Typography>}
-      {orderId && !paid && <Button variant="outlined" onClick={recheck} disabled={checking} sx={{ mt: 3, mr: 1 }}>{checking ? 'Checking…' : 'Verify with Payzy'}</Button>}
+      {result?.verificationIssue && !testVerified && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Reconciliation: {result.verificationIssue.replaceAll('_', ' ').toLowerCase()}</Typography>}
+      {orderId && !paid && !testVerified && <Button variant="outlined" onClick={recheck} disabled={checking} sx={{ mt: 3, mr: 1 }}>{checking ? 'Checking…' : 'Verify with Payzy'}</Button>}
       <Button component={Link} to="/orders" variant="contained" sx={{ mt: 3 }}>View my orders</Button>
     </Box>
   </Container>;
