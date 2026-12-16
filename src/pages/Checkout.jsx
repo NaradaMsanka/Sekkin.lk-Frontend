@@ -18,6 +18,7 @@ import PromoCodeField from '../components/PromoCodeField';
 import DeliveryDetailsFields from '../components/DeliveryDetailsFields';
 import PaymentMethodChoice from '../components/PaymentMethodChoice';
 import { deliveryAddress, readCheckoutDetails, validateCheckoutDetails } from '../services/checkoutDetails';
+import { submitPayHereCheckoutForm, validatePayHereCheckoutStart } from '../services/payhereCheckout';
 
 const panel = { border: '1px solid #E6DBD3', borderRadius: '20px', bgcolor: '#FFFDFC', minWidth: 0 };
 const formatter = new Intl.NumberFormat('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -101,7 +102,7 @@ export default function Checkout() {
     if (orderPending.current || cartLoading || deliveryFee.loading || priceChanged || !items.length) return;
     const validationError = validateCheckoutDetails(details, paymentMethod === 'PAYZY');
     if (validationError) { setOrderError(validationError); return; }
-    if (!['COD', 'PAYZY'].includes(paymentMethod)) { setOrderError('Choose a payment method.'); return; }
+    if (!['COD', 'PAYZY', 'PAYHERE'].includes(paymentMethod)) { setOrderError('Choose a payment method.'); return; }
     const token = getSessionToken();
     if (!token) { navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
     promotion.cancelCheck();
@@ -114,7 +115,11 @@ export default function Checkout() {
         customerPhone: details.phoneNumber.trim(),
         customerEmail: details.email.trim(),
         postalCode: details.postalCode.trim() || null,
-        ...(paymentMethod === 'PAYZY' ? { city: details.city.trim(), state: details.state.trim() } : {}),
+        ...(paymentMethod === 'PAYZY'
+          ? { city: details.city.trim(), state: details.state.trim() }
+          : paymentMethod === 'PAYHERE'
+            ? { city: details.city.trim() }
+            : {}),
       };
       const retry = await orderRequests.get('cart', {
         account: token,
@@ -123,7 +128,12 @@ export default function Checkout() {
       }, { newPurchase: true });
       setRetryWarning(retry.warning);
       requestSent = true;
-      const { data } = await api.post(paymentMethod === 'PAYZY' ? '/api/payments/payzy/checkout/cart' : '/api/orders', {
+      const endpoint = paymentMethod === 'PAYZY'
+        ? '/api/payments/payzy/checkout/cart'
+        : paymentMethod === 'PAYHERE'
+          ? '/api/payments/payhere/checkout/cart'
+          : '/api/orders';
+      const { data } = await api.post(endpoint, {
         ...delivery,
         couponCode: code || null,
         expectedTotal: estimatedTotal,
@@ -138,6 +148,15 @@ export default function Checkout() {
           if (hosted.protocol !== 'https:') throw new Error('Payzy checkout address is invalid. Check My orders before trying again.');
           window.location.assign(hosted.href);
         } else navigate(`/payment/payzy/return?orderId=${data.orderId}`);
+        return;
+      }
+      if (paymentMethod === 'PAYHERE') {
+        const checkout = validatePayHereCheckoutStart(data);
+        const attached = orderRequests.attachOrder('cart', retry.key, Number(checkout.orderId));
+        if (attached.warning) setRetryWarning(attached.warning);
+        if (checkout.checkoutUrl) {
+          submitPayHereCheckoutForm(checkout.checkoutUrl, checkout.fields);
+        } else navigate(`/payment/payhere/return?orderId=${checkout.orderId}`);
         return;
       }
       setPlacedOrder(validateOrderReceipt(data));
@@ -217,8 +236,8 @@ export default function Checkout() {
           {retryWarning && <Alert severity="warning" sx={{ mb: 2 }}>{retryWarning}</Alert>}
           {orderError && <Alert severity="error" sx={{ mb: 2 }}>{orderError}{uncertainOrder && <Button component={Link} to="/orders" color="inherit" size="small" sx={{ display: 'flex', mt: 1, px: 0 }}>Check my orders</Button>}</Alert>}
           {priceChanged && <Button type="button" variant="outlined" fullWidth onClick={retryCart} sx={{ mb: 2 }}>Refresh summary and review total</Button>}
-          <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged || deliveryFee.loading} aria-busy={submitting || deliveryFee.loading} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : paymentMethod === 'PAYZY' ? 'Continue to Payzy' : 'Place order'}</Button>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. We confirm payment with Payzy before your order can be accepted.' : 'Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.'}</Typography>
+          <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged || deliveryFee.loading} aria-busy={submitting || deliveryFee.loading} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : paymentMethod === 'PAYZY' ? 'Continue to Payzy' : paymentMethod === 'PAYHERE' ? 'Continue to PayHere' : 'Place order'}</Button>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. We confirm payment with Payzy before your order can be accepted.' : paymentMethod === 'PAYHERE' ? 'PayHere opens a secure hosted checkout. We confirm payment via PayHere before your order can be accepted.' : 'Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.'}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2, lineHeight: 1.8 }}>{submitting ? 'Please keep this page open while we confirm your order.' : 'Your order confirmation will appear here.'}</Typography>
         </Box>
       </Box>}

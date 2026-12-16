@@ -15,6 +15,7 @@ import PaymentMethodChoice from './PaymentMethodChoice';
 import axios from 'axios';
 import api from '../services/api';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
+import { submitPayHereCheckoutForm, validatePayHereCheckoutStart } from '../services/payhereCheckout';
 import {
   Dialog, DialogContent, DialogActions, Box, Typography,
   Button, Grid, Divider, Stack, Chip,
@@ -129,7 +130,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       setErrorMessage(validationError);
       return;
     }
-    if (!['COD', 'PAYZY'].includes(paymentMethod)) {
+    if (!['COD', 'PAYZY', 'PAYHERE'].includes(paymentMethod)) {
       setErrorMessage('Choose a payment method.');
       return;
     }
@@ -147,7 +148,11 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
         phoneNumber: details.phoneNumber.trim(),
         address: deliveryAddress(details),
         postalCode: details.postalCode.trim() || null,
-        ...(paymentMethod === 'PAYZY' ? { city: details.city.trim(), state: details.state.trim() } : {}),
+        ...(paymentMethod === 'PAYZY'
+          ? { city: details.city.trim(), state: details.state.trim() }
+          : paymentMethod === 'PAYHERE'
+            ? { city: details.city.trim() }
+            : {}),
         email: details.email.trim(),
         paymentMethod: paymentMethod,
         couponCode: promotion.quote?.couponCode || null,
@@ -163,7 +168,9 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       requestSent = true;
       const res = paymentMethod === 'PAYZY'
         ? await api.post('/api/payments/payzy/checkout/direct', payload, { headers })
-        : await axios.post(`${API_BASE_URL}/api/orders/direct`, payload, { headers });
+        : paymentMethod === 'PAYHERE'
+          ? await api.post('/api/payments/payhere/checkout/direct', payload, { headers })
+          : await axios.post(`${API_BASE_URL}/api/orders/direct`, payload, { headers });
       if (paymentMethod === 'PAYZY') {
         if (!Number.isSafeInteger(Number(res.data?.orderId)) || !res.data?.paymentReference)
           throw new Error('Payzy order response is incomplete. Check My orders before trying again.');
@@ -174,6 +181,15 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
           if (hosted.protocol !== 'https:') throw new Error('Payzy checkout address is invalid. Check My orders before trying again.');
           window.location.assign(hosted.href);
         } else navigate(`/payment/payzy/return?orderId=${res.data.orderId}`);
+        return;
+      }
+      if (paymentMethod === 'PAYHERE') {
+        const checkout = validatePayHereCheckoutStart(res.data);
+        const attached = orderRequests.attachOrder('direct', retry.key, Number(checkout.orderId));
+        if (attached.warning) setRetryWarning(attached.warning);
+        if (checkout.checkoutUrl) {
+          submitPayHereCheckoutForm(checkout.checkoutUrl, checkout.fields);
+        } else navigate(`/payment/payhere/return?orderId=${checkout.orderId}`);
         return;
       }
       validateOrderReceipt(res.data, { direct: true });
@@ -505,7 +521,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
           {orderReceipt ? 'Thank you for your order.' : 'A little closer to your glow.'}
         </Typography>
         <Typography id="direct-checkout-description" sx={{ color: '#726661', fontSize: '.78rem', mt: 1, lineHeight: 1.7 }}>
-          {orderReceipt ? 'Your order request acknowledgement is ready below.' : paymentMethod === 'PAYZY' ? 'Your delivery details and Payzy checkout.' : 'Your delivery details and cash-on-delivery order — all in one place.'}
+          {orderReceipt ? 'Your order request acknowledgement is ready below.' : paymentMethod === 'PAYZY' ? 'Your delivery details and Payzy checkout.' : paymentMethod === 'PAYHERE' ? 'Your delivery details and PayHere checkout.' : 'Your delivery details and cash-on-delivery order — all in one place.'}
         </Typography>
         <IconButton aria-label="Close checkout" onClick={onClose} disabled={loading} sx={{ position: 'absolute', top: { xs: 14, sm: 22 }, right: { xs: 12, sm: 20 }, color: '#726661', bgcolor: '#FCF8F5', width: 40, height: 40 }}>
           <Close fontSize="small" />
@@ -637,7 +653,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
                   <Typography sx={{ fontSize: '.75rem', color: '#726661' }}>Estimated total due</Typography>
                   <Typography sx={{ fontSize: { xs: '1.45rem', sm: '1.6rem' }, fontWeight: 600, color: ROSE, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>Rs. {grandTotal.toFixed(2)}</Typography>
                 </Box>
-                <Typography sx={{ mt: 2, color: '#8C7C76', fontSize: '.68rem', lineHeight: 1.7 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. Payment is verified with Payzy before staff accept the order.' : 'Checkout submits a request for staff confirmation. Your request acknowledgement downloads when received. COD is collected on delivery.'}</Typography>
+                <Typography sx={{ mt: 2, color: '#8C7C76', fontSize: '.68rem', lineHeight: 1.7 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. Payment is verified with Payzy before staff accept the order.' : paymentMethod === 'PAYHERE' ? 'PayHere opens a secure hosted checkout. Payment is confirmed via PayHere before staff accept the order.' : 'Checkout submits a request for staff confirmation. Your request acknowledgement downloads when received. COD is collected on delivery.'}</Typography>
               </Box>
             </Box>
           </DialogContent>
@@ -653,7 +669,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
               endIcon={!loading ? <ArrowForward sx={{ fontSize: 18 }} /> : undefined}
               sx={{ bgcolor: ROSE, color: 'white', fontSize: '.82rem', px: { xs: 2, sm: 3 }, minHeight: 46, borderRadius: 2.5, boxShadow: 'none', '&:hover': { bgcolor: '#74263D', boxShadow: 'none' } }}
             >
-              {loading ? 'Preparing checkout…' : paymentMethod === 'PAYZY' ? `Continue to Payzy · Rs. ${grandTotal.toFixed(2)}` : `Place COD order · Rs. ${grandTotal.toFixed(2)}`}
+              {loading ? 'Preparing checkout…' : paymentMethod === 'PAYZY' ? `Continue to Payzy · Rs. ${grandTotal.toFixed(2)}` : paymentMethod === 'PAYHERE' ? `Continue to PayHere · Rs. ${grandTotal.toFixed(2)}` : `Place COD order · Rs. ${grandTotal.toFixed(2)}`}
             </Button>
           </DialogActions>
         </Box>

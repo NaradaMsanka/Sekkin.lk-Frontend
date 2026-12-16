@@ -10,6 +10,7 @@ import ProductDetail from './pages/ProductDetail';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import PayzyReturn from './pages/PayzyReturn';
+import PayHereReturn from './pages/PayHereReturn';
 import OrderHistory from './pages/OrderHistory';
 import AdminDashboard from './pages/AdminDashboard';
 import BusinessPage, { BusinessNotFound } from './pages/BusinessPage';
@@ -53,6 +54,8 @@ function AppLayout() {
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/payment/payzy/return" element={<PayzyReturn />} />
+            <Route path="/payment/payhere/return" element={<PayHereReturn />} />
+            <Route path="/payment/payhere/cancel" element={<PayHereReturn cancelled />} />
             <Route path="/orders" element={<OrderHistory />} />
             <Route path="/admin" element={<AdminDashboard />} />
             {Object.keys(businessPages).map(pageKey => <Route key={pageKey} path={`/${pageKey}`} element={<BusinessPage pageKey={pageKey} />} />)}

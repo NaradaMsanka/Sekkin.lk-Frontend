@@ -129,20 +129,27 @@ export default function OrderHistory() {
                       <Chip label={s.label} color={s.color} size="small" sx={{ fontWeight: 600 }} />
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{order.paymentMethod === 'PAYZY' ? 'Payzy online' : 'Cash on delivery'}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {order.paymentMethod === 'PAYZY' ? 'Payzy online' : order.paymentMethod === 'PAYHERE' ? 'PayHere online' : 'Cash on delivery'}
+                      </Typography>
                       <Typography variant="caption" color={order.paymentStatus === 'PAID' ? 'success.main' : 'text.secondary'}>
                         {order.paymentStatus === 'PENDING_COD' ? 'Due on delivery' :
                           order.paymentStatus === 'REQUIRES_VERIFICATION' ? 'Awaiting verification' :
                             order.paymentStatus === 'REVIEW' ? 'Payment needs manual review' :
                               order.paymentStatus === 'PENDING' && order.paymentMethod === 'PAYZY' ? 'Awaiting Payzy confirmation' :
-                            order.paymentStatus === 'PAID' ? 'Verified paid' :
-                              order.paymentStatus === 'FAILED' ? 'Payment failed' :
-                                order.paymentStatus === 'CANCELLED' ? 'Payment cancelled' :
-                                  order.paymentStatus || 'Status unavailable'}
+                                order.paymentStatus === 'PENDING' && order.paymentMethod === 'PAYHERE' ? 'Awaiting PayHere confirmation' :
+                                  order.paymentStatus === 'PAID' ? 'Verified paid' :
+                                    order.paymentStatus === 'CHARGEDBACK' ? 'Payment charged back' :
+                                      order.paymentStatus === 'FAILED' ? 'Payment failed' :
+                                        order.paymentStatus === 'CANCELLED' ? 'Payment cancelled' :
+                                          order.paymentStatus || 'Status unavailable'}
                       </Typography>
                       {order.paymentMethod === 'PAYZY' && order.paymentStatus !== 'PAID' &&
                         <Button size="small" sx={{ display: 'block', mt: 0.5, px: 0 }}
                           onClick={() => navigate(`/payment/payzy/return?orderId=${order.id}`)}>Check payment</Button>}
+                      {order.paymentMethod === 'PAYHERE' && order.paymentStatus !== 'PAID' &&
+                        <Button size="small" sx={{ display: 'block', mt: 0.5, px: 0 }}
+                          onClick={() => navigate(`/payment/payhere/return?orderId=${order.id}`)}>Check payment</Button>}
                     </TableCell>
                   </TableRow>
                 );

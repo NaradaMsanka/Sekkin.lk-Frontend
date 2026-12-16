@@ -73,13 +73,28 @@ const paymentLabel = (order) => {
   if (order.paymentStatus === "PAID") {
     if (order.paymentMethod === "PAYZY") return order.paymentVerificationResult === "AUTHENTICATED_SUCCESS" && order.paymentVerifiedAt
       ? "Payzy payment verified" : "Payzy payment needs review";
+    if (order.paymentMethod === "PAYHERE") return order.paymentVerificationResult === "AUTHENTICATED_SUCCESS" && order.paymentVerifiedAt
+      ? "PayHere payment verified" : "PayHere payment needs review";
     return "Payment collected";
   }
   if (order.paymentStatus === "REQUIRES_VERIFICATION") return "Payzy awaiting verification";
-  if (order.paymentStatus === "REVIEW") return "Payzy payment needs manual review";
+  if (order.paymentStatus === "REVIEW") {
+    if (order.paymentMethod === "PAYHERE") {
+      return order.paymentVerificationIssue === "SANDBOX_PAYMENT_NO_FULFILLMENT"
+        ? "PayHere sandbox payment verified"
+        : "PayHere payment needs manual review";
+    }
+    if (order.paymentVerificationIssue === "TEST_PAYMENT_NO_FULFILLMENT") {
+      return "Payzy test payment verified";
+    }
+    return "Payzy payment needs manual review";
+  }
   if (order.paymentStatus === "PENDING" && order.paymentMethod === "PAYZY") return "Payzy payment pending";
+  if (order.paymentStatus === "PENDING" && order.paymentMethod === "PAYHERE") return "PayHere payment pending";
+  if (order.paymentStatus === "CHARGEDBACK") return "PayHere payment charged back";
   if (order.paymentStatus === "FAILED") return "Payment failed";
   if (order.paymentStatus === "CANCELLED" && order.paymentMethod === "PAYZY") return "Payzy payment cancelled";
+  if (order.paymentStatus === "CANCELLED" && order.paymentMethod === "PAYHERE") return "PayHere payment cancelled";
   if (order.status === "CANCELLED" && order.paymentStatus === "PENDING_COD")
     return "COD not collected";
   if (order.paymentStatus === "PENDING_COD") return "COD awaiting collection";
@@ -255,6 +270,8 @@ export default function AdminWorkspace({
     (order) =>
       (orderFilter === "ALL" || order.status === orderFilter) &&
       (paymentFilter === "ALL" ||
+        (paymentFilter === "PAYHERE" && order.paymentMethod === "PAYHERE") ||
+        (paymentFilter === "PAYHERE_PENDING" && order.paymentMethod === "PAYHERE" && order.paymentStatus !== "PAID") ||
         (paymentFilter === "PAYZY" && order.paymentMethod === "PAYZY") ||
         (paymentFilter === "PAYZY_PENDING" && order.paymentMethod === "PAYZY" && order.paymentStatus !== "PAID") ||
         (paymentFilter === "PAYZY_REVIEW" && order.paymentMethod === "PAYZY" && (order.paymentStatus === "REVIEW" || Boolean(order.paymentVerificationIssue))) ||
@@ -313,9 +330,9 @@ export default function AdminWorkspace({
   const ready = !loading && Boolean(lastUpdated);
   const metrics = [
     {
-      label: "Verified COD collections",
+      label: "Verified revenue",
       value: formatMoney(stats.totalRevenue),
-      helper: "Confirmed courier settlements",
+      helper: "Confirmed COD, PayHere & Payzy settlements",
       icon: PaymentsOutlined,
       color: "#8F344D",
       bg: "#F8EEF1",
@@ -551,9 +568,9 @@ export default function AdminWorkspace({
                           variant="body2"
                           sx={{ color: "text.secondary", fontSize: ".8rem" }}
                         >
-                          Applies immediately to new Cart, Buy Now, COD, and
-                          Payzy orders. Past orders keep their recorded delivery
-                          fee.
+                          Applies immediately to new Cart, Buy Now, COD,
+                          PayHere, and Payzy orders. Past orders keep their
+                          recorded delivery fee.
                         </Typography>
                         {deliveryFeeSetting?.updatedAt && (
                           <Typography
@@ -1415,7 +1432,7 @@ export default function AdminWorkspace({
                 sx={{ gap: 2, justifyContent: "space-between", p: 2.5 }}
               >
                 <SearchField
-                  label="Search orders, customers or Payzy references"
+                  label="Search orders, customers or payment references"
                   value={orderSearch}
                   onChange={(value) => {
                     setOrderSearch(value);
@@ -1449,6 +1466,8 @@ export default function AdminWorkspace({
                     onChange={(event) => { setPaymentFilter(event.target.value); resetPage("orders"); }}>
                     <MenuItem value="ALL">All payments</MenuItem>
                     <MenuItem value="COD">Cash on delivery</MenuItem>
+                    <MenuItem value="PAYHERE">PayHere orders</MenuItem>
+                    <MenuItem value="PAYHERE_PENDING">PayHere unverified</MenuItem>
                     <MenuItem value="PAYZY">Payzy orders</MenuItem>
                     <MenuItem value="PAYZY_PENDING">Payzy unverified</MenuItem>
                     <MenuItem value="PAYZY_REVIEW">Payzy review queue</MenuItem>
@@ -1595,26 +1614,34 @@ export default function AdminWorkspace({
                               )}
                             {order.paymentReference && (
                               <Box sx={{ mt: 1, overflowWrap: 'anywhere' }}>
-                                <CopyableReference label="Merchant x_order_id" value={order.paymentReference} />
-                                {(order.payzyObservations?.length ? order.payzyObservations
-                                  : (order.payzyOrderNumbers || []).map(providerReference => ({ providerReference }))).map(observation =>
-                                  <Box key={observation.providerReference} sx={{ mt: 0.5 }}>
-                                    <CopyableReference label="Payzy order number" value={observation.providerReference} />
-                                    {observation.reportedAmount != null && <Typography variant="caption" sx={{ display: 'block' }}>Provider record amount: {formatMoney(observation.reportedAmount)}</Typography>}
-                                    {observation.providerCreatedAt && <Typography variant="caption" sx={{ display: 'block' }}>Provider record created: {observation.providerCreatedAt.replace('T', ' ').slice(0, 19)}</Typography>}
-                                  </Box>)}
+                                <CopyableReference label={order.paymentMethod === 'PAYHERE' ? 'Merchant order_id' : 'Merchant x_order_id'} value={order.paymentReference} />
+                                {order.paymentMethod === 'PAYHERE' ? (
+                                  order.providerTransactionId && <CopyableReference label="PayHere payment ID" value={order.providerTransactionId} />
+                                ) : (
+                                  (order.payzyObservations?.length ? order.payzyObservations
+                                    : (order.payzyOrderNumbers || []).map(providerReference => ({ providerReference }))).map(observation =>
+                                    <Box key={observation.providerReference} sx={{ mt: 0.5 }}>
+                                      <CopyableReference label="Payzy order number" value={observation.providerReference} />
+                                      {observation.reportedAmount != null && <Typography variant="caption" sx={{ display: 'block' }}>Provider record amount: {formatMoney(observation.reportedAmount)}</Typography>}
+                                      {observation.providerCreatedAt && <Typography variant="caption" sx={{ display: 'block' }}>Provider record created: {observation.providerCreatedAt.replace('T', ' ').slice(0, 19)}</Typography>}
+                                    </Box>)
+                                )}
                                 <Typography variant="caption" sx={{ display: 'block' }}>Merchandise before coupon: {order.paymentProductSubtotal == null ? 'Unavailable' : formatMoney(order.paymentProductSubtotal)}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Coupon discount: {formatMoney(order.couponDiscount)}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Delivery: {formatMoney(order.deliveryCharge)}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Total payable: {formatMoney(order.paymentExpectedAmount)} {order.paymentCurrency}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Verified provider amount: {order.paymentReportedAmount == null ? 'Not verified' : formatMoney(order.paymentReportedAmount)}</Typography>
-                                <Typography variant="caption" sx={{ display: 'block' }}>Environment: {order.paymentTestMode === 'on' ? 'Payzy test' : order.paymentTestMode === 'off' ? 'Payzy live' : 'Unknown'}</Typography>
-                                <Typography variant="caption" sx={{ display: 'block' }}>Checkout: {order.paymentCheckoutState || 'Unknown'}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>
+                                  Environment: {order.paymentMethod === 'PAYHERE'
+                                    ? (order.paymentTestMode === 'on' ? 'PayHere sandbox' : order.paymentTestMode === 'off' ? 'PayHere live' : 'Unknown')
+                                    : (order.paymentTestMode === 'on' ? 'Payzy test' : order.paymentTestMode === 'off' ? 'Payzy live' : 'Unknown')}
+                                </Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>{order.paymentMethod === 'PAYHERE' ? 'Payment instrument' : 'Checkout'}: {order.paymentCheckoutState || 'Unknown'}</Typography>
                                 {order.paymentCartCheckout && <Typography variant="caption" sx={{ display: 'block' }}>Purchased cart items: {order.paymentCartClearedAt ? 'Cleared after verification' : 'Awaiting cleanup'}</Typography>}
                                 <Typography variant="caption" sx={{ display: 'block' }}>Created: {formatDate(order.paymentCreatedAt)}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Verification: {order.paymentVerificationResult || 'Not independently verified'}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Source: {order.paymentVerificationSource || 'None'}</Typography>
-                                <Typography variant="caption" sx={{ display: 'block' }}>Last checked: {order.paymentLastCheckedAt ? order.paymentLastCheckedAt.replace('T', ' ').slice(0, 19) : 'Not checked'}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block' }}>{order.paymentMethod === 'PAYHERE' ? 'Last webhook' : 'Last checked'}: {order.paymentLastCheckedAt ? order.paymentLastCheckedAt.replace('T', ' ').slice(0, 19) : order.paymentMethod === 'PAYHERE' ? 'Not received' : 'Not checked'}</Typography>
                                 <Typography variant="caption" sx={{ display: 'block' }}>Verified: {order.paymentVerifiedAt ? order.paymentVerifiedAt.replace('T', ' ').slice(0, 19) : 'Not verified'}</Typography>
                                 {order.paymentVerificationIssue && <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>Review issue: {order.paymentVerificationIssue}</Typography>}
                               </Box>
@@ -1681,7 +1708,7 @@ export default function AdminWorkspace({
                                   disabled={
                                     actionSaving ||
                                     order.inventoryReserved !== true ||
-                                    (order.paymentMethod === "PAYZY" && order.paymentStatus !== "PAID")
+                                    ((order.paymentMethod === "PAYZY" || order.paymentMethod === "PAYHERE") && order.paymentStatus !== "PAID")
                                   }
                                   onClick={() =>
                                     onOrderAction(order, "acceptance")
@@ -1781,6 +1808,7 @@ export default function AdminWorkspace({
                   onAction={() => {
                     setOrderSearch("");
                     setOrderFilter("ALL");
+                    setPaymentFilter("ALL");
                     resetPage("orders");
                   }}
                 />
