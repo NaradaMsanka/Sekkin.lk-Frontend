@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { formatDeliveryCharge } from '../content/delivery';
+import { ORDER_SORT_OPTIONS, sortOrders } from '../services/orderSort';
 import {
   Container, Typography, Box, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Paper, Chip, Button,
-  Skeleton, Alert, Stack, Card, CardContent
+  Skeleton, Alert, Stack, Card, CardContent, FormControl,
+  InputLabel, MenuItem, Select
 } from '@mui/material';
 import { History, ShoppingBag, Refresh, ReceiptLong } from '@mui/icons-material';
 
@@ -22,6 +24,7 @@ export default function OrderHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [request, setRequest] = useState(0);
+  const [sortBy, setSortBy] = useState('newest');
   const navigate = useNavigate();
 
   const fetchOrders = () => {
@@ -49,14 +52,32 @@ export default function OrderHistory() {
     .filter(o => o.status !== 'CANCELLED')
     .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
+  const sortedOrders = useMemo(() => sortOrders(orders, sortBy), [orders, sortBy]);
+
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, mb: 4 }}>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           <History sx={{ fontSize: 32, color: 'primary.main' }} />
           <Typography variant="h4" fontWeight={700}>My Orders</Typography>
         </Stack>
-        <Button startIcon={<Refresh />} onClick={fetchOrders} variant="outlined" size="small">Refresh</Button>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: { xs: 'space-between', sm: 'flex-end' } }}>
+          <FormControl size="small" sx={{ minWidth: 185 }}>
+            <InputLabel id="my-orders-sort-label">Sort by</InputLabel>
+            <Select
+              labelId="my-orders-sort-label"
+              id="my-orders-sort"
+              label="Sort by"
+              value={sortBy}
+              onChange={event => setSortBy(event.target.value)}
+            >
+              {ORDER_SORT_OPTIONS.map(option => (
+                <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <Button startIcon={<Refresh />} onClick={fetchOrders} variant="outlined" size="small" sx={{ minHeight: 40 }}>Refresh</Button>
+        </Stack>
       </Stack>
 
       {/* Stats Cards */}
@@ -105,7 +126,7 @@ export default function OrderHistory() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {orders.map(order => {
+              {sortedOrders.map(order => {
                 const s = STATUS_CONFIG[order.status] || { color: 'default', label: order.status };
                 return (
                   <TableRow key={order.id} hover sx={{ '&:last-child td': { border: 0 } }}>
