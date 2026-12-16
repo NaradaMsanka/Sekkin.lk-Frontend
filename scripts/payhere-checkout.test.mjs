@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALLOWED_PAYHERE_CHECKOUT_URLS,
+  parsePayHereReturnOrderId,
   payhereAvailabilityForSession,
   validatePayHereCheckoutStart,
 } from '../src/services/payhereCheckout.js';
@@ -74,4 +75,12 @@ test('validatePayHereCheckoutStart rejects untrusted hosts, HTTP URLs, and missi
     () => validatePayHereCheckoutStart({ orderId: 0, paymentReference: 'SKPH-1', checkoutUrl: null, fields: {} }),
     /order response is incomplete/,
   );
+});
+
+test('parsePayHereReturnOrderId handles normal and double-query PayHere redirects safely', () => {
+  assert.equal(parsePayHereReturnOrderId('45'), 45);
+  assert.equal(parsePayHereReturnOrderId('45?order_id=SKPH-abc-123'), 45);
+  assert.equal(parsePayHereReturnOrderId('0'), null);
+  assert.equal(parsePayHereReturnOrderId('abc'), null);
+  assert.equal(parsePayHereReturnOrderId(null), null);
 });

@@ -5,6 +5,14 @@ export const ALLOWED_PAYHERE_CHECKOUT_URLS = Object.freeze([
 
 const REQUIRED_CHECKOUT_FIELDS = ['merchant_id', 'order_id', 'amount', 'currency', 'hash'];
 
+/** Parses the numeric orderId safely even if PayHere appends ?order_id=... onto return_url. */
+export function parsePayHereReturnOrderId(rawId) {
+  if (typeof rawId !== 'string') return null;
+  const cleaned = rawId.split('?')[0].trim();
+  const parsed = Number(cleaned);
+  return /^\d{1,18}$/.test(cleaned) && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 /** An availability response belongs only to the account that requested it. */
 export function payhereAvailabilityForSession(session, result) {
   if (!session?.token || result?.token !== session.token || result.revision !== session.revision

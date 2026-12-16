@@ -3,13 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, CircularProgress, Container, Typography } from '@mui/material';
 import api from '../services/api';
 import { orderRequests } from '../services/orderRequest';
+import { parsePayHereReturnOrderId } from '../services/payhereCheckout';
 
 /** Browser redirects from PayHere are untrusted. Only the authenticated backend status is displayed. */
 export default function PayHereReturn({ cancelled = false }) {
   const [params] = useSearchParams();
-  const rawId = params.get('orderId');
-  const parsedId = Number(rawId);
-  const orderId = /^\d{1,18}$/.test(rawId || '') && Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null;
+  const orderId = parsePayHereReturnOrderId(params.get('orderId'));
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
