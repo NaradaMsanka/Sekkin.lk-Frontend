@@ -4,7 +4,7 @@ import {
   Alert, Box, Button, CircularProgress, Container, Divider,
   Skeleton, Stack, Typography,
 } from '@mui/material';
-import { ArrowBack, ArrowForward, CheckCircleOutlined, LocalOfferOutlined, LocationOnOutlined, ShoppingCartOutlined } from '@mui/icons-material';
+import { ArrowBack, ArrowForward, CheckCircleOutlined, CreditCardOutlined, LocalOfferOutlined, LocationOnOutlined, ShoppingCartOutlined } from '@mui/icons-material';
 import ProductMedia from '../components/storefront/ProductMedia';
 import api from '../services/api';
 import PolicyLinks from '../components/PolicyLinks';
@@ -208,7 +208,7 @@ export default function Checkout() {
           <CheckoutSection id="checkout-coupon-heading" icon={<LocalOfferOutlined sx={{ fontSize: 21 }} />} title="02. Have a promo code?" description="Offers apply only to eligible products. Delivery charges stay unchanged.">
             <PromoCodeField promotion={promotion} disabled={submitting} />
           </CheckoutSection>
-          <CheckoutSection id="checkout-payment-heading" icon={<LocationOnOutlined sx={{ fontSize: 21 }} />} title="03. Payment method" description="Choose how you would like to pay.">
+          <CheckoutSection id="checkout-payment-heading" icon={<CreditCardOutlined sx={{ fontSize: 21 }} />} title="03. Payment method" description="Choose how you would like to pay.">
             <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={submitting} />
           </CheckoutSection>
         </Stack>
