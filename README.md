@@ -50,7 +50,7 @@ npm run build
 
 `npm test` runs delivery, order retry, business-readiness and password recovery validation/token-handling tests. `npm run test:readiness` runs only the readiness tests. A successful build does not approve merchant content.
 
-For ordinary development, configure the public `VITE_API_BASE_URL` from `.env.example`, then run `npm run dev`. Restart Vite after environment changes. Never put backend secrets in `VITE_*` variables.
+For ordinary development, copy `.env.example` to a local `.env`, configure its public `VITE_API_BASE_URL`, then run `npm run dev`. The local `.env` is ignored by Git. Restart Vite after environment changes. Never put backend secrets in `VITE_*` variables. See [Vercel deployment settings](docs/VERCEL_DEPLOYMENT.md) for the hosted value and backend CORS setting.
 
 Use `npm run check:merchant` and `npm run build:merchant` when preparing a commercial launch. These intentionally fail while business details, policies and sign-offs remain unresolved. Drafts can be demonstrated for submission without claiming commercial readiness.
 

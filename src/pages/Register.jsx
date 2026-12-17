@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { getLoginReturn, setSessionToken } from '../services/checkoutAuth';
+import { API_BASE_URL } from '../services/api';
 import {
   Box, Container, Card, CardContent, TextField, Button,
   Typography, InputAdornment, IconButton, Alert, Divider
 } from "@mui/material";
 import { Email, Lock, Person, Visibility, VisibilityOff, PersonAdd } from "@mui/icons-material";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://sekkin-lk-backend.onrender.com';
 
 export default function Register() {
   const [name, setName] = useState("");

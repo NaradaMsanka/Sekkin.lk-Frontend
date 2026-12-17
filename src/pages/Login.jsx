@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { getLoginReturn, setSessionToken } from '../services/checkoutAuth';
+import { API_BASE_URL } from '../services/api';
 import {
   Box, Container, Card, CardContent, TextField, Button,
   Typography, InputAdornment, IconButton, Alert, Divider
@@ -8,8 +9,6 @@ import {
 import {
   Email, Lock, Visibility, VisibilityOff, Login as LoginIcon
 } from "@mui/icons-material";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://sekkin-lk-backend.onrender.com';
 
 export default function Login() {
   const [email, setEmail] = useState("");

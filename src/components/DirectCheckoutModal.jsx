@@ -13,7 +13,7 @@ import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 import DeliveryPricingNotice from './DeliveryPricingNotice';
 import PaymentMethodChoice from './PaymentMethodChoice';
 import axios from 'axios';
-import api from '../services/api';
+import api, { API_BASE_URL, resolveImageUrl } from '../services/api';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
 import { submitPayHereCheckoutForm, validatePayHereCheckoutStart } from '../services/payhereCheckout';
 import {
@@ -26,22 +26,6 @@ import {
   Close, CheckCircle, Print, ShoppingBag,
   LocalOffer, Add, Remove, Download, ArrowForward
 } from '@mui/icons-material';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://sekkin-lk-backend.onrender.com';
-
-const resolveImageUrl = (imgUrl) => {
-  if (!imgUrl || typeof imgUrl !== 'string') return '';
-  if (imgUrl.startsWith('http://localhost:8080')) {
-    return imgUrl.replace('http://localhost:8080', API_BASE_URL);
-  }
-  if (imgUrl.startsWith('http://127.0.0.1:8080')) {
-    return imgUrl.replace('http://127.0.0.1:8080', API_BASE_URL);
-  }
-  if (imgUrl.startsWith('/uploads/')) {
-    return `${API_BASE_URL}${imgUrl}`;
-  }
-  return imgUrl;
-};
 
 const ROSE = '#8F344D';
 const BORDER = '#E9DFDA';
