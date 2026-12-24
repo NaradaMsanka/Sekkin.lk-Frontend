@@ -7,24 +7,26 @@ import {
   Slider, Snackbar, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import {
-  ArrowForward, Close, GridView, Search, ShoppingBagOutlined, SpaOutlined,
+  ArrowBack, ArrowForward, Close, GridView, Search, ShoppingBagOutlined, SpaOutlined,
   Tune, ViewList, WhatsApp,
 } from '@mui/icons-material';
 import DirectCheckoutModal from '../components/DirectCheckoutModal';
 import ProductCard from '../components/storefront/ProductCard';
 import ProductQuickView from '../components/storefront/ProductQuickView';
 import BrandShowcase from '../components/storefront/BrandShowcase';
+import HomeBannerCarousel from '../components/storefront/HomeBannerCarousel';
 import Reveal from '../components/storefront/Reveal';
 import api, { API, resolveImageUrl } from '../services/api';
 import { clearSessionToken } from '../services/checkoutAuth';
 
 const effectivePrice = product => product.discountPrice > 0 && product.discountPrice < product.price ? product.discountPrice : product.price;
-const gridColumns = { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' };
+const PRODUCTS_PER_PAGE = 12;
+const gridColumns = { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' };
 
 function ProductSkeleton() {
   return <Box sx={{ border: '1px solid #E9DFD8', borderRadius: 3, overflow: 'hidden', bgcolor: 'white' }}>
     <Skeleton variant="rectangular" animation="wave" sx={{ aspectRatio: '1 / 1', height: 'auto' }} />
-    <Box sx={{ p: 2.5 }}>
+    <Box sx={{ p: { xs: 1, sm: 2.5 } }}>
       <Skeleton width="35%" height={20} /><Skeleton width="95%" height={25} /><Skeleton width="70%" height={25} />
       <Skeleton width="50%" height={32} sx={{ mt: 1.5 }} /><Skeleton width="40%" height={24} />
       <Skeleton variant="rounded" height={44} sx={{ mt: 2 }} />
@@ -45,6 +47,7 @@ export default function Home() {
   const [skinType, setSkinType] = useState('');
   const [sortBy, setSortBy] = useState('latest');
   const [viewMode, setViewMode] = useState('grid');
+  const [requestedPage, setRequestedPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
   const [priceRange, setPriceRange] = useState([0, Infinity]);
   const [wishlist, setWishlist] = useState([]);
@@ -123,11 +126,30 @@ export default function Home() {
     return result;
   }, [products, search, selectedCategory, selectedBrand, skinType, priceRange, sortBy]);
 
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
+  const currentPage = Math.min(requestedPage, pageCount);
+  const firstProductIndex = (currentPage - 1) * PRODUCTS_PER_PAGE;
+  const visibleProducts = filteredProducts.slice(firstProductIndex, firstProductIndex + PRODUCTS_PER_PAGE);
+
+  const updateCatalogFilter = (setter, value) => {
+    setter(value);
+    setRequestedPage(1);
+  };
+
+  const goToPage = page => {
+    setRequestedPage(page);
+    document.getElementById('product-results')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  };
+
   const clearFilters = () => {
     setSearch(''); setSelectedCategory('All Products'); setSelectedBrand('All Brands');
     setSkinType(''); setPriceRange([0, Infinity]);
+    setRequestedPage(1);
   };
-  const retryProducts = () => { setError(''); setLoading(true); setSlowLoading(false); setCatalogRequest(value => value + 1); };
+  const retryProducts = () => { setError(''); setLoading(true); setSlowLoading(false); setRequestedPage(1); setCatalogRequest(value => value + 1); };
   const toggleWishlist = id => setWishlist(items => items.includes(id) ? items.filter(item => item !== id) : [...items, id]);
   const openQuickView = product => { setQuickViewProduct(product); setQuickViewQty(1); };
   const buyProduct = (product, quantity = 1) => { setQuickViewProduct(null); setCheckoutProduct(product); setCheckoutQty(quantity); };
@@ -166,18 +188,23 @@ export default function Home() {
   return (
     <Box sx={{ pb: { xs: 7, md: 10 }, bgcolor: '#FCF8F5' }}>
       <Container maxWidth="xl" sx={{ px: { xs: 2, sm: 3, lg: 6 } }}>
-        <Box component="section" aria-labelledby="hero-heading" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.12fr 0.88fr' }, alignItems: 'center', gap: { xs: 4, md: 7 }, py: { xs: 5, md: 7 } }}>
-          <Reveal delay={40} sx={{ maxWidth: 620 }}>
-            <Typography component="p" sx={{ color: '#9A7457', letterSpacing: '0.2em', textTransform: 'uppercase', fontSize: '0.67rem', fontWeight: 600, mb: 2.5 }}>Beauty · Elegance · Confidence</Typography>
-            <Typography component="h1" id="hero-heading" sx={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: { xs: '2.65rem', sm: '3.6rem', lg: '4.5rem' }, lineHeight: 1.08, fontWeight: 400, letterSpacing: '-0.045em', color: '#302326', mb: 2.5 }}>
-              A little care.<br /><Box component="span" sx={{ color: '#8F344D', fontStyle: 'italic' }}>A beautiful ritual.</Box>
-            </Typography>
-            <Typography color="text.secondary" sx={{ maxWidth: 430, fontSize: { xs: '0.88rem', sm: '0.95rem' }, lineHeight: 1.9, mb: 3.5 }}>Discover skincare and beauty essentials for your everyday routine. Find your next favourite at SEKKIN.LK.</Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { xs: 'stretch', sm: 'center' }, maxWidth: { xs: 320, sm: 'none' } }}>
+        <Box component="section" aria-labelledby="hero-heading" sx={{
+          display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(0, 0.75fr)' },
+          alignItems: 'start', gap: { xs: 4, lg: 5 }, py: { xs: 4, md: 6 },
+        }}>
+          <Typography component="h1" id="hero-heading" sx={{
+            position: 'absolute', width: 1, height: 1, p: 0, m: -1, overflow: 'hidden',
+            clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0,
+          }}>Sekkin.lk beauty and skincare</Typography>
+          <Reveal delay={40} sx={{ width: '100%' }}>
+            <HomeBannerCarousel />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{
+              alignItems: { xs: 'stretch', sm: 'center' }, maxWidth: { xs: 320, sm: 'none' }, mt: { xs: 2, md: 2.5 },
+            }}>
               <Button className="store-primary-action" component="a" href="#catalog-section" variant="contained" endIcon={<ArrowForward />} sx={{ px: 3, py: 1.5 }}>Explore the collection</Button>
               <Button component="a" href="https://wa.me/94788153473" target="_blank" rel="noopener noreferrer" color="inherit" startIcon={<WhatsApp />} sx={{ color: 'text.secondary' }}>Let’s find your routine</Button>
             </Stack>
-            <Box sx={{ display: 'flex', gap: 2.5, alignItems: 'center', mt: { xs: 3.5, md: 5 }, color: '#87766C' }}>
+            <Box sx={{ display: 'flex', gap: 2.5, alignItems: 'center', mt: { xs: 3, md: 4 }, color: '#87766C' }}>
               <SpaOutlined sx={{ fontSize: 21 }} /><Typography variant="caption" sx={{ letterSpacing: '0.02em' }}>Thoughtful beauty. Everyday confidence.</Typography>
             </Box>
           </Reveal>
@@ -193,45 +220,55 @@ export default function Home() {
           </Reveal>
 
           <Box role="group" aria-label="Product categories" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-            {filters.categories.map(category => <Chip key={category} clickable onClick={() => setSelectedCategory(category)} label={category} aria-pressed={selectedCategory === category}
+            {filters.categories.map(category => <Chip key={category} clickable onClick={() => updateCatalogFilter(setSelectedCategory, category)} label={category} aria-pressed={selectedCategory === category}
               sx={{ minHeight: 38, px: 1, borderRadius: 20, bgcolor: selectedCategory === category ? '#302326' : 'transparent', color: selectedCategory === category ? 'white' : 'text.secondary', border: '1px solid', borderColor: selectedCategory === category ? '#302326' : '#DCCFC6', '&:hover': { bgcolor: selectedCategory === category ? '#483439' : '#F0E5DF' } }} />)}
           </Box>
 
           <Box sx={{ p: { xs: 2, md: 2.5 }, border: '1px solid #E6DBD3', bgcolor: '#FFFDFC', borderRadius: 3, mb: 3 }}>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) auto', md: 'minmax(0, 1fr) auto 190px auto' }, gap: 1.5, alignItems: 'center' }}>
-              <TextField size="small" fullWidth value={search} onChange={event => setSearch(event.target.value)} placeholder="Search your next favourite" label="Search products" slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 20 }} /></InputAdornment>, endAdornment: search ? <InputAdornment position="end"><IconButton aria-label="Clear search" size="small" onClick={() => setSearch('')}><Close fontSize="small" /></IconButton></InputAdornment> : null } }} />
+              <TextField size="small" fullWidth value={search} onChange={event => updateCatalogFilter(setSearch, event.target.value)} placeholder="Search your next favourite" label="Search products" slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search sx={{ fontSize: 20 }} /></InputAdornment>, endAdornment: search ? <InputAdornment position="end"><IconButton aria-label="Clear search" size="small" onClick={() => updateCatalogFilter(setSearch, '')}><Close fontSize="small" /></IconButton></InputAdornment> : null } }} />
               <Button variant={showFilters ? 'contained' : 'outlined'} onClick={() => setShowFilters(value => !value)} startIcon={<Tune fontSize="small" />} aria-expanded={showFilters} aria-controls="catalog-filters" sx={{ minHeight: 43, borderColor: '#DCCFC6' }}>Filters{skinType || priceFilterActive || selectedBrand !== 'All Brands' ? ' · Active' : ''}</Button>
-              <FormControl size="small" fullWidth><InputLabel id="catalog-sort-label">Sort by</InputLabel><Select labelId="catalog-sort-label" label="Sort by" value={sortBy} onChange={event => setSortBy(event.target.value)}>
+              <FormControl size="small" fullWidth><InputLabel id="catalog-sort-label">Sort by</InputLabel><Select labelId="catalog-sort-label" label="Sort by" value={sortBy} onChange={event => updateCatalogFilter(setSortBy, event.target.value)}>
                 <MenuItem value="latest">New arrivals</MenuItem><MenuItem value="price-asc">Price: low to high</MenuItem><MenuItem value="price-desc">Price: high to low</MenuItem>
               </Select></FormControl>
-              <ToggleButtonGroup value={viewMode} exclusive size="small" aria-label="Product layout" onChange={(_, mode) => { if (mode) setViewMode(mode); }} sx={{ justifySelf: { xs: 'end', md: 'auto' }, height: 43 }}>
+              <ToggleButtonGroup value={viewMode} exclusive size="small" aria-label="Product layout" onChange={(_, mode) => { if (mode) setViewMode(mode); }} sx={{ display: { xs: 'none', sm: 'inline-flex' }, justifySelf: { xs: 'end', md: 'auto' }, height: 43 }}>
                 <ToggleButton value="grid" aria-label="Grid view"><GridView fontSize="small" /></ToggleButton><ToggleButton value="list" aria-label="List view"><ViewList fontSize="small" /></ToggleButton>
               </ToggleButtonGroup>
             </Box>
             <Collapse in={showFilters}><Box id="catalog-filters" sx={{ pt: 3, mt: 2, borderTop: '1px solid #E6DBD3', display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1.25fr' }, gap: 3 }}>
-              <FormControl fullWidth size="small"><InputLabel id="brand-filter-label">Brand</InputLabel><Select labelId="brand-filter-label" label="Brand" value={selectedBrand} onChange={event => setSelectedBrand(event.target.value)}>{filters.brands.map(brand => <MenuItem key={brand} value={brand}>{brand}</MenuItem>)}</Select></FormControl>
-              <FormControl fullWidth size="small"><InputLabel id="skin-filter-label">Skin type</InputLabel><Select labelId="skin-filter-label" label="Skin type" value={skinType} onChange={event => setSkinType(event.target.value)}><MenuItem value="">All skin types</MenuItem>{filters.skinTypes.map(type => <MenuItem key={type} value={type}>{type}</MenuItem>)}</Select></FormControl>
-              <Box sx={{ px: 1 }}><Typography variant="caption" color="text.secondary">Rs. {priceRange[0].toLocaleString()} — Rs. {Math.min(priceRange[1], filters.priceLimit).toLocaleString()}</Typography><Slider size="small" value={[priceRange[0], Math.min(priceRange[1], filters.priceLimit)]} onChange={(_, range) => setPriceRange(range)} min={0} max={filters.priceLimit} step={200} getAriaLabel={index => index === 0 ? 'Minimum price' : 'Maximum price'} valueLabelDisplay="auto" /></Box>
+              <FormControl fullWidth size="small"><InputLabel id="brand-filter-label">Brand</InputLabel><Select labelId="brand-filter-label" label="Brand" value={selectedBrand} onChange={event => updateCatalogFilter(setSelectedBrand, event.target.value)}>{filters.brands.map(brand => <MenuItem key={brand} value={brand}>{brand}</MenuItem>)}</Select></FormControl>
+              <FormControl fullWidth size="small"><InputLabel id="skin-filter-label">Skin type</InputLabel><Select labelId="skin-filter-label" label="Skin type" value={skinType} onChange={event => updateCatalogFilter(setSkinType, event.target.value)}><MenuItem value="">All skin types</MenuItem>{filters.skinTypes.map(type => <MenuItem key={type} value={type}>{type}</MenuItem>)}</Select></FormControl>
+              <Box sx={{ px: 1 }}><Typography variant="caption" color="text.secondary">Rs. {priceRange[0].toLocaleString()} — Rs. {Math.min(priceRange[1], filters.priceLimit).toLocaleString()}</Typography><Slider size="small" value={[priceRange[0], Math.min(priceRange[1], filters.priceLimit)]} onChange={(_, range) => updateCatalogFilter(setPriceRange, range)} min={0} max={filters.priceLimit} step={200} getAriaLabel={index => index === 0 ? 'Minimum price' : 'Maximum price'} valueLabelDisplay="auto" /></Box>
             </Box></Collapse>
           </Box>
 
           {anyFilters && <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 3 }}>
-            {search && <Chip size="small" label={`Search: ${search}`} onDelete={() => setSearch('')} />}
-            {selectedBrand !== 'All Brands' && <Chip size="small" label={selectedBrand} onDelete={() => setSelectedBrand('All Brands')} />}
-            {skinType && <Chip size="small" label={skinType} onDelete={() => setSkinType('')} />}
+            {search && <Chip size="small" label={`Search: ${search}`} onDelete={() => updateCatalogFilter(setSearch, '')} />}
+            {selectedBrand !== 'All Brands' && <Chip size="small" label={selectedBrand} onDelete={() => updateCatalogFilter(setSelectedBrand, 'All Brands')} />}
+            {skinType && <Chip size="small" label={skinType} onDelete={() => updateCatalogFilter(setSkinType, '')} />}
             <Button size="small" onClick={clearFilters}>Clear all filters</Button>
           </Box>}
 
           {loading ? <Box aria-busy="true" aria-label="Loading products">
             {slowLoading && <Alert severity="info" sx={{ mb: 3 }}>The collection is taking a little longer to load. We’re still connecting — thank you for your patience.</Alert>}
-            <Box sx={{ display: 'grid', gridTemplateColumns: gridColumns, gap: { xs: 2, md: 2.5 } }}>{Array.from({ length: 4 }, (_, index) => <ProductSkeleton key={index} />)}</Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: gridColumns, gap: { xs: 1.5, md: 2.5 } }}>{Array.from({ length: 4 }, (_, index) => <ProductSkeleton key={index} />)}</Box>
           </Box> : error ? <Box sx={{ py: 6, px: 3, bgcolor: 'white', textAlign: 'center', border: '1px solid #E6DBD3', borderRadius: 3 }}>
             <ShoppingBagOutlined sx={{ fontSize: 36, color: '#A38373', mb: 2 }} /><Typography component="h3" variant="h6" sx={{ mb: 1 }}>Let’s try that again</Typography><Typography role="alert" color="text.secondary" variant="body2" sx={{ mb: 3 }}>{error}</Typography><Button variant="contained" onClick={retryProducts}>Reload collection</Button>
           </Box> : filteredProducts.length === 0 ? <Box sx={{ py: 8, px: 3, bgcolor: 'white', textAlign: 'center', border: '1px solid #E6DBD3', borderRadius: 3 }}>
             <SpaOutlined sx={{ fontSize: 40, color: '#A38373', mb: 2 }} /><Typography component="h3" variant="h6" sx={{ mb: 1 }}>{products.length ? 'Nothing here just yet' : 'Our collection is on its way'}</Typography><Typography color="text.secondary" variant="body2" sx={{ mb: 3 }}>{products.length ? 'Try a different search or adjust your filters.' : 'New beauty essentials will appear here as they arrive.'}</Typography>{products.length > 0 && <Button variant="outlined" onClick={clearFilters}>Explore all products</Button>}
-          </Box> : <Box sx={{ display: 'grid', gridTemplateColumns: viewMode === 'list' ? 'minmax(0, 1fr)' : gridColumns, gridAutoRows: viewMode === 'grid' ? '1fr' : 'auto', gap: { xs: 2, md: 2.5 } }}>
-            {filteredProducts.map((product, index) => <Reveal key={product.id} delay={(index % 4) * 70} sx={{ height: '100%' }}><ProductCard product={product} list={viewMode === 'list'} priority={index < 4} wishlisted={wishlist.includes(product.id)} onWishlist={toggleWishlist} onQuickView={openQuickView} onAddToCart={addToCart} onBuy={buyProduct} cartStatus={cartStatus[product.id]} /></Reveal>)}
-          </Box>}
+          </Box> : <>
+            <Box id="product-results" sx={{ display: 'grid', gridTemplateColumns: viewMode === 'list' ? { xs: gridColumns.xs, sm: 'minmax(0, 1fr)' } : gridColumns, gridAutoRows: viewMode === 'grid' ? '1fr' : { xs: '1fr', sm: 'auto' }, gap: { xs: 1.5, md: 2.5 }, scrollMarginTop: 100 }}>
+              {visibleProducts.map((product, index) => <Reveal key={product.id} delay={(index % 4) * 70} sx={{ height: '100%' }}><ProductCard product={product} list={viewMode === 'list'} priority={index < 4} wishlisted={wishlist.includes(product.id)} onWishlist={toggleWishlist} onQuickView={openQuickView} onAddToCart={addToCart} onBuy={buyProduct} cartStatus={cartStatus[product.id]} /></Reveal>)}
+            </Box>
+            {pageCount > 1 && <Box component="nav" aria-label="Product pages" sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: 'center', gap: 2, mt: { xs: 3, md: 4 } }}>
+              <Typography color="text.secondary" variant="body2" aria-live="polite">Showing {firstProductIndex + 1}–{firstProductIndex + visibleProducts.length} of {filteredProducts.length} products</Typography>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Button variant="outlined" size="small" startIcon={<ArrowBack />} disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)}>Previous</Button>
+                <Typography variant="body2" sx={{ minWidth: 82, textAlign: 'center', color: 'text.secondary' }}>Page {currentPage} of {pageCount}</Typography>
+                <Button variant="contained" size="small" endIcon={<ArrowForward />} disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)}>Next</Button>
+              </Stack>
+            </Box>}
+          </>}
         </Box>
       </Container>
       <ProductQuickView product={quickViewProduct} onClose={() => setQuickViewProduct(null)} quantity={quickViewQty} setQuantity={setQuickViewQty} onAddToCart={addToCart} onBuy={buyProduct} busy={quickViewProduct ? cartStatus[quickViewProduct.id] === 'loading' : false} />
