@@ -38,6 +38,7 @@ import {
 } from "@mui/icons-material";
 import AdminLayout from "./AdminLayout";
 import AdminPromotions from './AdminPromotions';
+import AdminBanners from './AdminBanners';
 import {
   EmptyState,
   Pagination,
@@ -59,6 +60,7 @@ const pageDetails = [
   ["Inventory", "Keep track of stock levels and restock with confidence."],
   ["Orders", "Review customer requests, fulfilment, and verified collections."],
   ["Promo codes", "Manage percentage offers for selected products."],
+  ["Banners", "Manage the rotating images on the storefront homepage."],
 ];
 const orderStatuses = [
   "PENDING",
@@ -367,7 +369,7 @@ export default function AdminWorkspace({
     <AdminLayout
       tab={tab}
       onTabChange={setTab}
-      counts={[0, products.length, needsAttention.length, orders.length, 0]}
+      counts={[0, products.length, needsAttention.length, orders.length, 0, 0]}
       title={pageDetails[tab][0]}
       description={pageDetails[tab][1]}
       actions={
@@ -1421,6 +1423,7 @@ export default function AdminWorkspace({
           )}
 
           {tab === 4 && <AdminPromotions products={products} refreshKey={lastUpdated?.getTime()} />}
+          {tab === 5 && <AdminBanners refreshKey={lastUpdated?.getTime()} />}
           {tab === 3 && (
             <Card>
               <SectionHeading

@@ -209,7 +209,7 @@ export default function Checkout() {
             <PromoCodeField promotion={promotion} disabled={submitting} />
           </CheckoutSection>
           <CheckoutSection id="checkout-payment-heading" icon={<CreditCardOutlined sx={{ fontSize: 21 }} />} title="03. Payment method" description="Choose how you would like to pay.">
-            <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={submitting} />
+            <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={submitting} estimatedTotal={priceChanged || deliveryFee.loading ? null : estimatedTotal} />
           </CheckoutSection>
         </Stack>
 

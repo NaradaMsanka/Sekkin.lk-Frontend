@@ -22,6 +22,7 @@ import {
   StorefrontOutlined,
   WarehouseOutlined,
   LocalOfferOutlined,
+  PhotoLibraryOutlined,
 } from "@mui/icons-material";
 
 const adminTheme = createTheme({
@@ -122,6 +123,7 @@ const sections = [
   { label: "Inventory", icon: WarehouseOutlined },
   { label: "Orders", icon: ReceiptLongOutlined },
   { label: "Promo codes", icon: LocalOfferOutlined },
+  { label: "Banners", icon: PhotoLibraryOutlined },
 ];
 
 function AdminNavigation({ tab, onChange, counts, mobile = false }) {
