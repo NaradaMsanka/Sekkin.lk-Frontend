@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Chip, Radio, RadioGroup, Stack, Typography } from '@mui/material';
-import {
-  CalendarMonthOutlined,
-  CreditCardOutlined,
-  LocalShippingOutlined,
-  LockOutlined,
-} from '@mui/icons-material';
+import { LockOutlined } from '@mui/icons-material';
+import deliveryLogo from '../assets/payment-methods/cod-delivery.webp';
+import payhereLogo from '../assets/payment-methods/payhere.webp';
+import payzyLogo from '../assets/payment-methods/payzy.webp';
 import api from '../services/api';
 import { getSessionSnapshot } from '../services/checkoutAuth';
 import { payhereAvailabilityForSession } from '../services/payhereCheckout';
@@ -19,12 +17,13 @@ function MethodCard({
   value,
   selected,
   disabled,
-  icon,
+  logoSrc,
   title,
   badge,
   badgeTone = 'neutral',
   description,
   tags = [],
+  children,
 }) {
   const badgeStyles = badgeTone === 'sandbox'
     ? { bgcolor: '#FFF4E5', color: '#8A5300', border: '1px solid #F2D3A0' }
@@ -72,16 +71,12 @@ function MethodCard({
         sx={{
           display: 'grid',
           placeItems: 'center',
-          width: 36,
-          height: 36,
+          width: { xs: 72, sm: 88 },
+          height: 40,
           flexShrink: 0,
-          borderRadius: '10px',
-          bgcolor: selected ? '#F5E4EA' : '#F7F1ED',
-          color: selected ? ROSE : '#7C655D',
-          transition: 'background-color 180ms ease, color 180ms ease',
         }}
       >
-        {icon}
+        <Box component="img" src={logoSrc} alt="" decoding="async" sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }} />
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Stack
@@ -117,6 +112,7 @@ function MethodCard({
         >
           {description}
         </Typography>
+        {children}
         {tags.length > 0 && (
           <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mt: 1.1 }}>
             {tags.map(tag => (
@@ -149,7 +145,9 @@ function MethodCard({
 }
 
 /** The backend decides availability for the current authenticated account. */
-export default function PaymentMethodChoice({ value, onChange, disabled = false }) {
+const installmentFormatter = new Intl.NumberFormat('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function PaymentMethodChoice({ value, onChange, disabled = false, estimatedTotal = null }) {
   const session = useSessionToken();
   const { token, revision } = session;
   const [payzyChecked, setPayzyChecked] = useState(null);
@@ -198,6 +196,10 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false 
   const effectiveValue = (value === 'PAYZY' && payzyAvailable) || (value === 'PAYHERE' && payhereAvailable)
     ? value
     : 'COD';
+  const total = estimatedTotal == null ? null : Number(estimatedTotal);
+  const installmentAmount = payzyAvailable && Number.isFinite(total) && total > 0
+    ? installmentFormatter.format(total / 4)
+    : null;
 
   return (
     <Box>
@@ -216,7 +218,7 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false 
             value="COD"
             selected={effectiveValue === 'COD'}
             disabled={disabled}
-            icon={<LocalShippingOutlined sx={{ fontSize: 19 }} />}
+            logoSrc={deliveryLogo}
             title="Cash on delivery"
             badge="Pay on arrival"
             description="Pay in cash to the courier when your order is delivered to your doorstep."
@@ -226,7 +228,7 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false 
             value="PAYHERE"
             selected={effectiveValue === 'PAYHERE'}
             disabled={disabled || !payhereAvailable}
-            icon={<CreditCardOutlined sx={{ fontSize: 19 }} />}
+            logoSrc={payhereLogo}
             title="PayHere online payment"
             badge={
               payhereSandbox === true ? 'Sandbox'
@@ -248,7 +250,7 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false 
             value="PAYZY"
             selected={effectiveValue === 'PAYZY'}
             disabled={disabled || !payzyAvailable}
-            icon={<CalendarMonthOutlined sx={{ fontSize: 19 }} />}
+            logoSrc={payzyLogo}
             title="Payzy online payment"
             badge={
               testMode === 'on' ? 'Sandbox'
@@ -264,7 +266,21 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false 
                   : 'Payzy installment checkout is currently unavailable.'
             }
             tags={payzyAvailable ? ['Payzy', 'Buy Now, Pay Later'] : []}
-          />
+          >
+            {installmentAmount && (
+              <Box sx={{ mt: 1.25, px: 1.5, py: 1.1, borderRadius: 2, bgcolor: effectiveValue === 'PAYZY' ? '#F9EDF1' : '#F8F2EF', border: '1px solid #EADDE0' }}>
+                <Typography component="span" sx={{ display: 'block', color: '#654C54', fontSize: '.68rem', fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase' }}>
+                  Four-payment illustration
+                </Typography>
+                <Typography component="span" sx={{ display: 'block', mt: .25, color: ROSE, fontSize: '1rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                  Approx. Rs. {installmentAmount} × 4
+                </Typography>
+                <Typography component="span" sx={{ display: 'block', mt: .2, color: '#726661', fontSize: '.68rem', lineHeight: 1.45 }}>
+                  Payzy confirms your eligible plan and exact payment schedule at checkout.
+                </Typography>
+              </Box>
+            )}
+          </MethodCard>
         </Stack>
       </RadioGroup>
 

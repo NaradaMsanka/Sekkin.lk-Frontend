@@ -606,7 +606,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
 
                 <Box component="section" aria-labelledby="checkout-payment-heading" sx={panelSx}>
                   <Typography id="checkout-payment-heading" component="h3" sx={{ fontSize: '1rem', fontWeight: 600, mb: 2 }}>02. Payment method</Typography>
-                  <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={loading} />
+                  <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={loading} estimatedTotal={priceChanged || deliveryFee.loading ? null : grandTotal} />
                   <PolicyLinks />
                 </Box>
               </Stack>
