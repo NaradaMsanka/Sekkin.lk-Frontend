@@ -26,16 +26,14 @@ a, button, input, select, textarea, [tabindex] { -webkit-tap-highlight-color: tr
 
 .brand-lockup__emblem { transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 350ms ease; }
 .brand-lockup:focus-visible .brand-lockup__emblem { transform: rotate(-5deg) scale(1.045); }
-.brand-showcase__mark { transform: rotate(-5deg); transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 650ms ease; }
-.brand-showcase__mark::after {
-  content: ''; position: absolute; inset: -15% -50%; pointer-events: none;
-  background: linear-gradient(110deg, transparent 38%, #F5D69B26 49%, #FFF1CD38 51%, transparent 62%);
-  opacity: 0; transform: translateX(-75%);
-}
-.brand-showcase[data-reveal="visible"] .brand-showcase__float { animation: brand-settle 3000ms 250ms ease-in-out both; }
-.brand-showcase[data-reveal="visible"] .brand-showcase__mark::after { animation: brand-sheen 1300ms 600ms ease-out both; }
-@keyframes brand-settle { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-7px); } }
-@keyframes brand-sheen { 0% { transform: translateX(-75%); opacity: 0; } 25%, 65% { opacity: 1; } 100% { transform: translateX(75%); opacity: 0; } }
+.hero-banner-carousel__image[data-active="true"] { animation: banner-image-drift 3s ease-out both; }
+@keyframes banner-image-drift { from { transform: scale(1); } to { transform: scale(1.015); } }
+.brand-showcase__mark { transform: rotate(-5deg) rotateX(var(--logo-tilt-x, 0deg)) rotateY(var(--logo-tilt-y, 0deg)); transform-style: preserve-3d; transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 650ms ease; }
+.brand-showcase[data-reveal="visible"] .brand-showcase__float { animation: brand-float 6s ease-in-out infinite; }
+.brand-showcase[data-reveal="visible"] .brand-showcase__ring { animation: brand-ring-breathe 7s ease-in-out infinite; }
+.brand-showcase[data-reveal="visible"] .brand-showcase__ring--outer { animation-delay: -3.5s; }
+@keyframes brand-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes brand-ring-breathe { 0%, 100% { scale: 1; opacity: 0.4; } 50% { scale: 1.035; opacity: 0.62; } }
 
 .store-primary-action .MuiButton-endIcon { transition: transform 220ms ease; }
 .store-cart-button > svg { transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
@@ -46,7 +44,7 @@ a, button, input, select, textarea, [tabindex] { -webkit-tap-highlight-color: tr
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .brand-lockup:hover .brand-lockup__emblem { transform: rotate(-5deg) scale(1.045); box-shadow: 0 0 0 4px #B98B6014; }
-  .brand-showcase:hover .brand-showcase__mark { transform: translateY(-4px) rotate(-2deg); box-shadow: 18px 30px 44px #664D3E2B; }
+  .brand-showcase:hover .brand-showcase__mark { box-shadow: 18px 30px 44px #664D3E2B; }
   .store-primary-action:hover .MuiButton-endIcon { transform: translateX(3px); }
   .store-cart-button:hover > svg, .store-cart-link:hover svg { transform: translateY(-2px); }
   .store-cart-button:active { transform: scale(0.95); }
