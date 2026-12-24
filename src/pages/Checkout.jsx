@@ -11,6 +11,7 @@ import PolicyLinks from '../components/PolicyLinks';
 import DeliveryPricingNotice from '../components/DeliveryPricingNotice';
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
+import { apiErrorMessage, checkoutErrorMessage } from '../services/apiErrors';
 import { clearSessionToken, getSessionToken } from '../services/checkoutAuth';
 import useDeliveryFee from '../services/useDeliveryFee';
 import usePromotion from '../services/usePromotion';
@@ -25,10 +26,6 @@ import { submitPayHereCheckoutForm, validatePayHereCheckoutStart } from '../serv
 const panel = { border: '1px solid #E6DBD3', borderRadius: '20px', bgcolor: '#FFFDFC', minWidth: 0 };
 const formatter = new Intl.NumberFormat('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = value => value != null && Number.isFinite(Number(value)) ? `Rs. ${formatter.format(Number(value))}` : '—';
-const errorMessage = (error, fallback) => {
-  const data = error.response?.data;
-  return typeof data === 'string' ? data : typeof data?.message === 'string' ? data.message : fallback;
-};
 
 function CheckoutSection({ id, icon, title, description, children }) {
   return <Box component="section" aria-labelledby={id} sx={{ ...panel, p: { xs: 2.5, sm: 3.5 } }}>
@@ -72,7 +69,7 @@ export default function Checkout() {
       .catch(err => {
         if (controller.signal.aborted) return;
         if (err.response?.status === 401) { clearSessionToken(); navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
-        setCartError(errorMessage(err, 'We couldn’t load your order summary. Please try again.'));
+        setCartError(apiErrorMessage(err, 'We couldn’t load your order summary. Please try again.'));
       })
       .finally(() => { clearTimeout(timer); if (!controller.signal.aborted) { setCartLoading(false); setSlowLoading(false); } });
     return () => { controller.abort(); clearTimeout(timer); };
@@ -174,7 +171,7 @@ export default function Checkout() {
       const uncertain = requestSent && (!err.response || err.response.status >= 500);
       setUncertainOrder(uncertain);
       setPriceChanged(err.response?.status === 409);
-      setOrderError(!requestSent ? err.message || 'Retry protection could not be prepared. Your request was not sent.' : uncertain ? 'The result is unclear. Check My orders, or retry with unchanged details to retrieve the same request. Changing the request may create another order.' : errorMessage(err, 'Your order request could not be received. Please review your cart and try again.'));
+      setOrderError(!requestSent ? err.message || 'Retry protection could not be prepared. Your request was not sent.' : uncertain ? 'The result is unclear. Check My orders, or retry with unchanged details to retrieve the same request. Changing the request may create another order.' : checkoutErrorMessage(err, paymentMethod));
     } finally { orderPending.current = false; setSubmitting(false); }
   };
 

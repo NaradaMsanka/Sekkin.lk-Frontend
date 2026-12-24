@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { checkoutLoginState, clearSessionToken, getSessionToken } from '../services/checkoutAuth';
 import useDeliveryFee from '../services/useDeliveryFee';
@@ -17,6 +17,7 @@ import { bankTransferAccount, bankTransferSlipHref, bankTransferTotals } from '.
 import axios from 'axios';
 import api, { API_BASE_URL, resolveImageUrl } from '../services/api';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
+import { checkoutErrorMessage } from '../services/apiErrors';
 import { submitPayHereCheckoutForm, validatePayHereCheckoutStart } from '../services/payhereCheckout';
 import {
   Dialog, DialogContent, DialogActions, Box, Typography,
@@ -67,6 +68,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
   // States
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const errorRef = useRef(null);
   const [orderReceipt, setOrderReceipt] = useState(null);
   const [retryWarning, setRetryWarning] = useState('');
   const [priceChanged, setPriceChanged] = useState(false);
@@ -74,6 +76,10 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
 
   const [receiptDate, setReceiptDate] = useState('');
   const [previousSession, setPreviousSession] = useState({ open, initialQty, product: suppliedProduct });
+
+  useEffect(() => {
+    if (errorMessage) errorRef.current?.focus();
+  }, [errorMessage]);
 
   // Sync a new checkout session before paint; preserve customer input and method.
   if (previousSession.open !== open || previousSession.initialQty !== initialQty || previousSession.product !== suppliedProduct) {
@@ -203,8 +209,8 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       setPriceChanged(err.response?.status === 409);
       const msg = !requestSent ? err.message || 'Retry protection could not be prepared. Your request was not sent.' : uncertain
         ? 'The result is unclear. Retry with unchanged details to retrieve the same request, or contact support. Changing details may create another order.'
-        : err.response?.data?.message || err.response?.data || 'Your order request could not be received. Please verify your details.';
-      setErrorMessage(typeof msg === 'string' ? msg : 'Error placing order. Please try again.');
+        : checkoutErrorMessage(err, paymentMethod);
+      setErrorMessage(msg);
     } finally {
       orderPending.current = false;
       setLoading(false);
@@ -590,7 +596,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       ) : (
         <Box component="form" onSubmit={handleSubmitOrder} sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
           <DialogContent sx={{ p: { xs: 2, sm: 3 }, minHeight: 0 }}>
-            {errorMessage && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }} onClose={() => setErrorMessage('')}>{errorMessage}</Alert>}
+            {errorMessage && <Alert ref={errorRef} tabIndex={-1} severity="error" sx={{ mb: 2, borderRadius: 2 }} onClose={() => setErrorMessage('')}>{errorMessage}</Alert>}
             {retryWarning && <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>{retryWarning}</Alert>}
             {priceChanged && <Button type="button" variant="outlined" disabled={loading} onClick={refreshProduct} sx={{ mb: 2 }}>Refresh product and review total</Button>}
 

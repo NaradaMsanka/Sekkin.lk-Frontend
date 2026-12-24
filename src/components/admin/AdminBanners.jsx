@@ -8,6 +8,7 @@ import {
   Add, ArrowDownward, ArrowUpward, DeleteOutlined, EditOutlined, UploadOutlined,
 } from '@mui/icons-material';
 import api, { resolveImageUrl } from '../../services/api';
+import { bannerErrorMessage } from '../../services/apiErrors';
 
 const blank = { title: '', imageUrl: '', mobileImageUrl: '', altText: '', active: true };
 
@@ -17,6 +18,7 @@ export default function AdminBanners({ refreshKey }) {
   const [error, setError] = useState('');
   const [editorError, setEditorError] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState(blank);
@@ -36,10 +38,16 @@ export default function AdminBanners({ refreshKey }) {
           setLoadFailed(false);
         }
       })
-      .catch(() => { if (!controller.signal.aborted) { setLoadFailed(true); setError('Could not load homepage banners. Check the admin session and API, then refresh.'); } })
+      .catch(failed => { if (!controller.signal.aborted) { setLoadFailed(true); setError(bannerErrorMessage(failed)); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [refreshKey]);
+  }, [refreshKey, loadAttempt]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setError('');
+    setLoadAttempt(attempt => attempt + 1);
+  };
 
   const openEditor = banner => {
     setEditing(banner || { id: null });
@@ -69,9 +77,7 @@ export default function AdminBanners({ refreshKey }) {
       if (!data?.url?.startsWith('https://res.cloudinary.com/')) throw new Error('Invalid upload result');
       setDraft(current => ({ ...current, [field]: data.url }));
     } catch (failed) {
-      setEditorError(failed.response?.data?.error || (failed.response?.status === 401 || failed.response?.status === 403
-        ? 'Please sign in again with an administrator account to upload banners.'
-        : 'Image upload failed. Check the file and try again.'));
+      setEditorError(bannerErrorMessage(failed, 'upload'));
     } finally {
       setUploading('');
     }
@@ -94,9 +100,7 @@ export default function AdminBanners({ refreshKey }) {
       setEditing(null);
       setNotice(editing.id ? 'Banner updated.' : 'Banner added.');
     } catch (failed) {
-      setEditorError(failed.response?.status === 400
-        ? 'Check the title, description and image URL, then try again.'
-        : 'Could not save the banner. Please try again.');
+      setEditorError(bannerErrorMessage(failed, 'save'));
     } finally {
       setSaving(false);
     }
@@ -111,8 +115,8 @@ export default function AdminBanners({ refreshKey }) {
       setBanners(current => current.filter(banner => banner.id !== deleting.id));
       setDeleting(null);
       setNotice('Banner removed.');
-    } catch {
-      setError('Could not remove the banner. Please try again.');
+    } catch (failed) {
+      setError(bannerErrorMessage(failed, 'remove'));
     } finally {
       setSaving(false);
     }
@@ -126,8 +130,8 @@ export default function AdminBanners({ refreshKey }) {
       const { data } = await api.post(`/api/admin/banners/${banner.id}/move`, null, { params: { direction } });
       if (!Array.isArray(data)) throw new Error('Invalid banner order');
       setBanners(data);
-    } catch {
-      setError('Could not change the banner order. Please try again.');
+    } catch (failed) {
+      setError(bannerErrorMessage(failed, 'reorder'));
     } finally {
       setMoving(null);
     }
@@ -144,7 +148,7 @@ export default function AdminBanners({ refreshKey }) {
           <Button variant="contained" startIcon={<Add />} onClick={() => openEditor(null)} sx={{ flexShrink: 0 }}>Add banner</Button>
         </Stack>
       </Card>
-      {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+      {error && <Alert severity="error" onClose={loadFailed ? undefined : () => setError('')} action={loadFailed ? <Button color="inherit" size="small" disabled={loading} onClick={retryLoad}>Retry</Button> : undefined}>{error}</Alert>}
       {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
       {loading ? <CircularProgress aria-label="Loading banners" /> : loadFailed ? null : banners.length === 0 ? (
         <Alert severity="info">No banners have been added yet. Add one to show it on the homepage.</Alert>
