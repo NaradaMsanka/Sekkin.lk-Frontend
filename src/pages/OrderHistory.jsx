@@ -10,6 +10,7 @@ import {
   InputLabel, MenuItem, Select
 } from '@mui/material';
 import { History, ShoppingBag, Refresh, ReceiptLong } from '@mui/icons-material';
+import BankTransferDetails from '../components/BankTransferDetails';
 
 const STATUS_CONFIG = {
   PENDING:    { color: 'warning',  label: 'Pending' },
@@ -143,6 +144,7 @@ export default function OrderHistory() {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2" fontWeight={700}>Rs. {order.totalAmount?.toFixed(2)}</Typography>
+                      {order.paymentMethod === 'BANK_TRANSFER' && Number(order.bankTransferDiscount) > 0 && <Typography variant="caption" sx={{ display: 'block', color: 'success.main' }}>Bank transfer 5% off: Rs. {Number(order.bankTransferDiscount).toFixed(2)}</Typography>}
                       <Typography variant="caption" color="text.secondary">Delivery: {formatDeliveryCharge(order.deliveryCharge)}</Typography>
                       {order.couponCode && <Typography variant="caption" sx={{ display: 'block', color: 'success.main' }}>Promo: {order.couponCode}{order.couponPercentage != null ? ` (${order.couponPercentage}%)` : ''}{order.couponDiscount != null ? ` · saved Rs. ${order.couponDiscount.toFixed(2)}` : ''}</Typography>}
                     </TableCell>
@@ -151,7 +153,7 @@ export default function OrderHistory() {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {order.paymentMethod === 'PAYZY' ? 'Payzy online' : order.paymentMethod === 'PAYHERE' ? 'PayHere online' : 'Cash on delivery'}
+                        {order.paymentMethod === 'PAYZY' ? 'Payzy online' : order.paymentMethod === 'PAYHERE' ? 'PayHere online' : order.paymentMethod === 'BANK_TRANSFER' ? 'Bank transfer' : 'Cash on delivery'}
                       </Typography>
                       <Typography variant="caption" color={order.paymentStatus === 'PAID' ? 'success.main' : 'text.secondary'}>
                         {order.paymentStatus === 'PENDING_COD' ? 'Due on delivery' :
@@ -159,6 +161,7 @@ export default function OrderHistory() {
                             order.paymentStatus === 'REVIEW' ? 'Payment needs manual review' :
                               order.paymentStatus === 'PENDING' && order.paymentMethod === 'PAYZY' ? 'Awaiting Payzy confirmation' :
                                 order.paymentStatus === 'PENDING' && order.paymentMethod === 'PAYHERE' ? 'Awaiting PayHere confirmation' :
+                                order.paymentStatus === 'PENDING' && order.paymentMethod === 'BANK_TRANSFER' ? 'Awaiting bank transfer verification' :
                                   order.paymentStatus === 'PAID' ? 'Verified paid' :
                                     order.paymentStatus === 'CHARGEDBACK' ? 'Payment charged back' :
                                       order.paymentStatus === 'FAILED' ? 'Payment failed' :
@@ -171,6 +174,7 @@ export default function OrderHistory() {
                       {order.paymentMethod === 'PAYHERE' && order.paymentStatus !== 'PAID' &&
                         <Button size="small" sx={{ display: 'block', mt: 0.5, px: 0 }}
                           onClick={() => navigate(`/payment/payhere/return?orderId=${order.id}`)}>Check payment</Button>}
+                      {order.paymentMethod === 'BANK_TRANSFER' && order.paymentStatus === 'PENDING' && order.status !== 'CANCELLED' && <Box component="details" sx={{ mt: 1, '& summary': { cursor: 'pointer', color: 'primary.main', fontSize: '.78rem' } }}><Box component="summary">Transfer details &amp; slip</Box><BankTransferDetails orderId={order.id} amount={order.totalAmount} /></Box>}
                     </TableCell>
                   </TableRow>
                 );

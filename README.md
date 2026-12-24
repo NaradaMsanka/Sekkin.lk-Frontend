@@ -15,6 +15,12 @@ npm run dev:demo
 
 Open `http://localhost:5173`. Demo mode explicitly sends API requests to `http://localhost:8080`, even when an existing `.env` points to Render. Port 5173 must be free. Sign in with the printed admin account, visit `/admin`, and register a separate customer to demonstrate cart checkout. Backend demo data resets when the backend stops.
 
+Run the two commands in separate PowerShell terminals, from `Backend` and `Frontend/frontend` respectively. This workspace's normal `.env` points at the hosted API, so `npm run dev` does not connect to the local demo backend. Use `npm run dev:demo` for a fully local UI and API.
+
+For your configured PostgreSQL catalog, run `.\start-local.ps1` in `Backend`, then `npm run dev:local` here. The frontend explicitly uses `http://localhost:8080` in this mode, so it will show local backend updates even if `.env` contains the hosted API address. `start-local.ps1` loads the backend `.env`; its configured database must already have the migrations listed in the backend README. Stop an existing Vite terminal before switching modes because the local scripts require port 5173.
+
+The Vite scripts cap the JavaScript heap at 1.5 GB and default the native bundler to two workers to reduce memory pressure while the API and IDE are open. `RAYON_NUM_THREADS` can override the worker count.
+
 The backend repository's `docs/DEMO_SUBMISSION.md` contains the presentation walkthrough and submission checklist.
 
 ## Features and routes

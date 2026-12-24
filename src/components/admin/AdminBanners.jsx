@@ -139,7 +139,7 @@ export default function AdminBanners({ refreshKey }) {
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={2}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="h6" fontWeight={600}>Homepage banners</Typography>
-            <Typography variant="body2" color="text.secondary">Active banners appear above the collection and advance every 3 seconds. Add as many as you need.</Typography>
+            <Typography variant="body2" color="text.secondary">Active banners appear above the collection and advance every 6 seconds. Add as many as you need.</Typography>
           </Box>
           <Button variant="contained" startIcon={<Add />} onClick={() => openEditor(null)} sx={{ flexShrink: 0 }}>Add banner</Button>
         </Stack>

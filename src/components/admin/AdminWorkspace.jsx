@@ -77,6 +77,7 @@ const paymentLabel = (order) => {
       ? "Payzy payment verified" : "Payzy payment needs review";
     if (order.paymentMethod === "PAYHERE") return order.paymentVerificationResult === "AUTHENTICATED_SUCCESS" && order.paymentVerifiedAt
       ? "PayHere payment verified" : "PayHere payment needs review";
+    if (order.paymentMethod === "BANK_TRANSFER") return order.bankTransferVerifiedAt ? "Bank transfer verified" : "Bank transfer needs review";
     return "Payment collected";
   }
   if (order.paymentStatus === "REQUIRES_VERIFICATION") return "Payzy awaiting verification";
@@ -93,6 +94,8 @@ const paymentLabel = (order) => {
   }
   if (order.paymentStatus === "PENDING" && order.paymentMethod === "PAYZY") return "Payzy payment pending";
   if (order.paymentStatus === "PENDING" && order.paymentMethod === "PAYHERE") return "PayHere payment pending";
+  if (order.paymentMethod === "BANK_TRANSFER" && order.status === "CANCELLED") return "Bank transfer cancelled";
+  if (order.paymentStatus === "PENDING" && order.paymentMethod === "BANK_TRANSFER") return "Bank transfer awaiting verification";
   if (order.paymentStatus === "CHARGEDBACK") return "PayHere payment charged back";
   if (order.paymentStatus === "FAILED") return "Payment failed";
   if (order.paymentStatus === "CANCELLED" && order.paymentMethod === "PAYZY") return "Payzy payment cancelled";
@@ -277,6 +280,8 @@ export default function AdminWorkspace({
         (paymentFilter === "PAYZY" && order.paymentMethod === "PAYZY") ||
         (paymentFilter === "PAYZY_PENDING" && order.paymentMethod === "PAYZY" && order.paymentStatus !== "PAID") ||
         (paymentFilter === "PAYZY_REVIEW" && order.paymentMethod === "PAYZY" && (order.paymentStatus === "REVIEW" || Boolean(order.paymentVerificationIssue))) ||
+        (paymentFilter === "BANK_TRANSFER" && order.paymentMethod === "BANK_TRANSFER") ||
+        (paymentFilter === "BANK_TRANSFER_PENDING" && order.paymentMethod === "BANK_TRANSFER" && order.paymentStatus === "PENDING" && order.status !== "CANCELLED") ||
         (paymentFilter === "COD" && order.paymentMethod === "COD")) &&
       [
         order.id,
@@ -1469,6 +1474,8 @@ export default function AdminWorkspace({
                     onChange={(event) => { setPaymentFilter(event.target.value); resetPage("orders"); }}>
                     <MenuItem value="ALL">All payments</MenuItem>
                     <MenuItem value="COD">Cash on delivery</MenuItem>
+                    <MenuItem value="BANK_TRANSFER">Bank transfer orders</MenuItem>
+                    <MenuItem value="BANK_TRANSFER_PENDING">Bank transfer unverified</MenuItem>
                     <MenuItem value="PAYHERE">PayHere orders</MenuItem>
                     <MenuItem value="PAYHERE_PENDING">PayHere unverified</MenuItem>
                     <MenuItem value="PAYZY">Payzy orders</MenuItem>
@@ -1612,9 +1619,10 @@ export default function AdminWorkspace({
                                     color: "text.secondary",
                                   }}
                                 >
-                                  Method: {order.paymentMethod}
+                                  Method: {order.paymentMethod === 'BANK_TRANSFER' ? 'Bank transfer' : order.paymentMethod}
                                 </Typography>
                               )}
+                            {order.paymentMethod === 'BANK_TRANSFER' && <Typography variant="caption" sx={{ display: 'block', color: 'success.main' }}>Bank transfer discount: {formatMoney(order.bankTransferDiscount)}</Typography>}
                             {order.paymentReference && (
                               <Box sx={{ mt: 1, overflowWrap: 'anywhere' }}>
                                 <CopyableReference label={order.paymentMethod === 'PAYHERE' ? 'Merchant order_id' : 'Merchant x_order_id'} value={order.paymentReference} />
@@ -1650,7 +1658,7 @@ export default function AdminWorkspace({
                               </Box>
                             )}
                             {(order.acceptanceReference ||
-                              order.codCollectionReference) && (
+                              order.codCollectionReference || order.bankTransferReference) && (
                               <Box
                                 component="details"
                                 sx={{
@@ -1681,6 +1689,7 @@ export default function AdminWorkspace({
                                     {formatDate(order.codCollectedAt)}
                                   </Typography>
                                 )}
+                                {order.bankTransferReference && <Typography variant="caption" component="p">Bank transfer: {order.bankTransferReference}<br />{formatDate(order.bankTransferVerifiedAt)}</Typography>}
                               </Box>
                             )}
                             {order.inventoryReserved == null && (
@@ -1711,7 +1720,7 @@ export default function AdminWorkspace({
                                   disabled={
                                     actionSaving ||
                                     order.inventoryReserved !== true ||
-                                    ((order.paymentMethod === "PAYZY" || order.paymentMethod === "PAYHERE") && order.paymentStatus !== "PAID")
+                                    ((order.paymentMethod === "PAYZY" || order.paymentMethod === "PAYHERE" || order.paymentMethod === "BANK_TRANSFER") && order.paymentStatus !== "PAID")
                                   }
                                   onClick={() =>
                                     onOrderAction(order, "acceptance")
@@ -1727,6 +1736,7 @@ export default function AdminWorkspace({
                                   {payzyVerifyingId === order.id ? 'Checking Payzy…' : 'Verify with Payzy'}
                                 </Button>
                               )}
+                              {order.paymentMethod === "BANK_TRANSFER" && order.status === "PENDING" && order.paymentStatus === "PENDING" && <Button size="small" variant="outlined" color="success" disabled={actionSaving} onClick={() => onOrderAction(order, "bankTransfer")}>Verify bank transfer</Button>}
                               {allowedOrderTransitions(order.status).length >
                                 0 && (
                                 <FormControl size="small">

@@ -17,6 +17,8 @@ import usePromotion from '../services/usePromotion';
 import PromoCodeField from '../components/PromoCodeField';
 import DeliveryDetailsFields from '../components/DeliveryDetailsFields';
 import PaymentMethodChoice from '../components/PaymentMethodChoice';
+import BankTransferDetails from '../components/BankTransferDetails';
+import { bankTransferTotals } from '../content/bankTransfer';
 import { deliveryAddress, readCheckoutDetails, validateCheckoutDetails } from '../services/checkoutDetails';
 import { submitPayHereCheckoutForm, validatePayHereCheckoutStart } from '../services/payhereCheckout';
 
@@ -77,7 +79,7 @@ export default function Checkout() {
   }, [navigate, request]);
 
   useEffect(() => {
-    if (!placedOrder) return;
+    if (!placedOrder || placedOrder.paymentMethod === 'BANK_TRANSFER') return;
     const timer = setTimeout(() => navigate('/orders'), 2500);
     return () => clearTimeout(timer);
   }, [placedOrder, navigate]);
@@ -94,7 +96,9 @@ export default function Checkout() {
     if (promotion.quote) promotion.changeCode(promotion.code);
   };
   const code = promotion.quote?.couponCode || null;
-  const { couponDiscount: discount, deliveryCharge, total: estimatedTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, items.length > 0, deliveryFee.deliveryCharge);
+  const { couponDiscount: discount, deliveryCharge, total: baseTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, items.length > 0, deliveryFee.deliveryCharge);
+  const bankPricing = bankTransferTotals(subtotal, discount, deliveryCharge);
+  const estimatedTotal = paymentMethod === 'BANK_TRANSFER' ? bankPricing.total : baseTotal;
   const effectiveDeliveryEnabled = promotion.quote ? Number(deliveryCharge) > 0 : deliveryFee.enabled;
 
   const handleCheckout = async event => {
@@ -102,7 +106,7 @@ export default function Checkout() {
     if (orderPending.current || cartLoading || deliveryFee.loading || priceChanged || !items.length) return;
     const validationError = validateCheckoutDetails(details, paymentMethod === 'PAYZY');
     if (validationError) { setOrderError(validationError); return; }
-    if (!['COD', 'PAYZY', 'PAYHERE'].includes(paymentMethod)) { setOrderError('Choose a payment method.'); return; }
+    if (!['COD', 'PAYZY', 'PAYHERE', 'BANK_TRANSFER'].includes(paymentMethod)) { setOrderError('Choose a payment method.'); return; }
     const token = getSessionToken();
     if (!token) { navigate('/login', { replace: true, state: { from: '/checkout', loginRequired: true } }); return; }
     promotion.cancelCheck();
@@ -132,7 +136,7 @@ export default function Checkout() {
         ? '/api/payments/payzy/checkout/cart'
         : paymentMethod === 'PAYHERE'
           ? '/api/payments/payhere/checkout/cart'
-          : '/api/orders';
+          : paymentMethod === 'BANK_TRANSFER' ? '/api/orders/bank-transfer' : '/api/orders';
       const { data } = await api.post(endpoint, {
         ...delivery,
         couponCode: code || null,
@@ -180,9 +184,10 @@ export default function Checkout() {
       <Typography sx={{ color: '#9A7457', fontSize: '.65rem', textTransform: 'uppercase', letterSpacing: '.15em', mb: 1 }}>Thank you for choosing Sekkin.lk</Typography>
       <Typography component="h1" sx={{ fontFamily: 'Georgia, serif', fontSize: { xs: '2rem', sm: '2.5rem' }, mb: 2 }}>Order request received</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.9, mb: 3 }}>We’ve received your request #{placedOrder.orderId ?? placedOrder.id}. Staff must verify the details and confirm acceptance before dispatch. This acknowledgement is not acceptance or proof of payment. You can follow its progress in My orders.</Typography>
-      {placedOrder.totalAmount != null && <Box sx={{ borderBlock: '1px solid #E6DBD3', py: 2, mb: 3 }}><Typography variant="body2" color="text.secondary">Delivery Charge: {formatDeliveryCharge(placedOrder.deliveryCharge)}</Typography>{placedOrder.couponCode && <Typography variant="body2" color="success.main">Promo: {placedOrder.couponCode}{placedOrder.couponPercentage != null ? ` (${placedOrder.couponPercentage}%)` : ''} · saved {money(placedOrder.couponDiscount)}</Typography>}<Typography variant="caption" color="text.secondary">Order total</Typography><Typography sx={{ color: 'primary.main', fontWeight: 600, fontSize: '1.5rem', mt: .5 }}>{money(placedOrder.totalAmount)}</Typography></Box>}
+      {placedOrder.totalAmount != null && <Box sx={{ borderBlock: '1px solid #E6DBD3', py: 2, mb: 3 }}><Typography variant="body2" color="text.secondary">Delivery Charge: {formatDeliveryCharge(placedOrder.deliveryCharge)}</Typography>{placedOrder.couponCode && <Typography variant="body2" color="success.main">Promo: {placedOrder.couponCode}{placedOrder.couponPercentage != null ? ` (${placedOrder.couponPercentage}%)` : ''} · saved {money(placedOrder.couponDiscount)}</Typography>}{Number(placedOrder.bankTransferDiscount) > 0 && <Typography variant="body2" color="success.main">Bank transfer 5% off: saved {money(placedOrder.bankTransferDiscount)}</Typography>}<Typography variant="caption" color="text.secondary">Order total</Typography><Typography sx={{ color: 'primary.main', fontWeight: 600, fontSize: '1.5rem', mt: .5 }}>{money(placedOrder.totalAmount)}</Typography></Box>}
+      {placedOrder.paymentMethod === 'BANK_TRANSFER' && <Box sx={{ mb: 2.5 }}><BankTransferDetails orderId={placedOrder.orderId ?? placedOrder.id} amount={placedOrder.totalAmount} /></Box>}
       <Button component={Link} to="/orders" variant="contained" fullWidth endIcon={<ArrowForward />}>View my orders</Button>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>Taking you to your orders shortly…</Typography>
+      {placedOrder.paymentMethod !== 'BANK_TRANSFER' && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>Taking you to your orders shortly…</Typography>}
     </Box>
   </Container>;
 
@@ -209,7 +214,7 @@ export default function Checkout() {
             <PromoCodeField promotion={promotion} disabled={submitting} />
           </CheckoutSection>
           <CheckoutSection id="checkout-payment-heading" icon={<CreditCardOutlined sx={{ fontSize: 21 }} />} title="03. Payment method" description="Choose how you would like to pay.">
-            <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={submitting} estimatedTotal={priceChanged || deliveryFee.loading ? null : estimatedTotal} />
+            <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={submitting} estimatedTotal={priceChanged || deliveryFee.loading ? null : baseTotal} />
           </CheckoutSection>
         </Stack>
 
@@ -227,6 +232,7 @@ export default function Checkout() {
             <Typography variant="body2" color="text.secondary">Subtotal</Typography><Typography variant="body2" sx={{ textAlign: 'right' }}>{money(cart.totalPrice)}</Typography>
             <Typography variant="body2" color="text.secondary">Delivery Charge</Typography><Typography variant="body2" sx={{ textAlign: 'right' }}>{formatDeliveryCharge(deliveryCharge)}</Typography>
             {discount > 0 && <><Typography variant="body2" sx={{ color: 'success.main', overflowWrap: 'anywhere' }}>Coupon ({code})</Typography><Typography id="checkout-discount" variant="body2" sx={{ color: 'success.main', textAlign: 'right', whiteSpace: 'nowrap' }}>− {money(discount)}</Typography></>}
+            {paymentMethod === 'BANK_TRANSFER' && <><Typography variant="body2" sx={{ color: 'success.main' }}>Bank transfer (5% off items)</Typography><Typography variant="body2" sx={{ color: 'success.main', textAlign: 'right', whiteSpace: 'nowrap' }}>− {money(bankPricing.bankTransferDiscount)}</Typography></>}
           </Box>
           <DeliveryPricingNotice enabled={effectiveDeliveryEnabled} deliveryCharge={deliveryCharge} />
           <Divider sx={{ my: 3 }} />
@@ -237,7 +243,7 @@ export default function Checkout() {
           {orderError && <Alert severity="error" sx={{ mb: 2 }}>{orderError}{uncertainOrder && <Button component={Link} to="/orders" color="inherit" size="small" sx={{ display: 'flex', mt: 1, px: 0 }}>Check my orders</Button>}</Alert>}
           {priceChanged && <Button type="button" variant="outlined" fullWidth onClick={retryCart} sx={{ mb: 2 }}>Refresh summary and review total</Button>}
           <Button type="submit" fullWidth variant="contained" disabled={submitting || priceChanged || deliveryFee.loading} aria-busy={submitting || deliveryFee.loading} endIcon={submitting ? <CircularProgress size={17} color="inherit" /> : <ArrowForward />} className="store-primary-action" sx={{ minHeight: 50 }}>{submitting ? 'Sending your request…' : paymentMethod === 'PAYZY' ? 'Continue to Payzy' : paymentMethod === 'PAYHERE' ? 'Continue to PayHere' : 'Place order'}</Button>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. We confirm payment with Payzy before your order can be accepted.' : paymentMethod === 'PAYHERE' ? 'PayHere opens a secure hosted checkout. We confirm payment via PayHere before your order can be accepted.' : 'Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.'}</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, lineHeight: 1.8 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. We confirm payment with Payzy before your order can be accepted.' : paymentMethod === 'PAYHERE' ? 'PayHere opens a secure hosted checkout. We confirm payment via PayHere before your order can be accepted.' : paymentMethod === 'BANK_TRANSFER' ? 'Place your order to receive its ID. Transfer the displayed total using that ID as the reference, then send your payment slip on WhatsApp. Dispatch follows bank verification.' : 'Checkout submits an order request. Staff confirm acceptance after checking your details and availability. COD is collected on delivery.'}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'center', mt: 2, lineHeight: 1.8 }}>{submitting ? 'Please keep this page open while we confirm your order.' : 'Your order confirmation will appear here.'}</Typography>
         </Box>
       </Box>}

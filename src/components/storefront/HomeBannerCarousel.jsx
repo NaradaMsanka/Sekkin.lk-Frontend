@@ -8,6 +8,7 @@ const initialBanners = [
   { id: 'initial-payments', imageUrl: '/banners/payment-options.webp', altText: 'Sekkin.lk payment options and supported card brands' },
   { id: 'initial-beauty', imageUrl: '/banners/beauty-brands.webp', altText: 'Beauty and skincare brands available at Sekkin.lk' },
 ];
+const ROTATION_MS = 6000;
 
 export default function HomeBannerCarousel() {
   const [banners, setBanners] = useState(initialBanners);
@@ -37,7 +38,7 @@ export default function HomeBannerCarousel() {
     if (banners.length < 2 || paused || reduceMotion) return undefined;
     const timer = window.setInterval(() => {
       if (!document.hidden) setActive(index => (index + 1) % banners.length);
-    }, 3000);
+    }, ROTATION_MS);
     return () => window.clearInterval(timer);
   }, [banners.length, paused, reduceMotion, timerEpoch]);
 

@@ -4,11 +4,13 @@ import { LockOutlined } from '@mui/icons-material';
 import deliveryLogo from '../assets/payment-methods/cod-delivery.webp';
 import payhereLogo from '../assets/payment-methods/payhere.webp';
 import payzyLogo from '../assets/payment-methods/payzy.webp';
+import bankTransferLogo from '../assets/payment-methods/bank-transfer.svg';
 import api from '../services/api';
 import { getSessionSnapshot } from '../services/checkoutAuth';
 import { payhereAvailabilityForSession } from '../services/payhereCheckout';
 import { payzyAvailabilityForSession } from '../services/payzyAvailability';
 import useSessionToken from '../services/useSessionToken';
+import BankTransferDetails from './BankTransferDetails';
 
 const ROSE = '#8F344D';
 const BORDER = '#E6DBD3';
@@ -193,7 +195,7 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false,
     }
   }, [value, payzyAvailable, payhereAvailable, onChange]);
 
-  const effectiveValue = (value === 'PAYZY' && payzyAvailable) || (value === 'PAYHERE' && payhereAvailable)
+  const effectiveValue = value === 'BANK_TRANSFER' || (value === 'PAYZY' && payzyAvailable) || (value === 'PAYHERE' && payhereAvailable)
     ? value
     : 'COD';
   const total = estimatedTotal == null ? null : Number(estimatedTotal);
@@ -207,7 +209,7 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false,
         value={effectiveValue}
         onChange={event => {
           const next = event.target.value;
-          if (next === 'COD' || (next === 'PAYZY' && payzyAvailable) || (next === 'PAYHERE' && payhereAvailable)) {
+          if (next === 'COD' || next === 'BANK_TRANSFER' || (next === 'PAYZY' && payzyAvailable) || (next === 'PAYHERE' && payhereAvailable)) {
             onChange(next);
           }
         }}
@@ -281,8 +283,20 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false,
               </Box>
             )}
           </MethodCard>
+          <MethodCard
+            value="BANK_TRANSFER"
+            selected={effectiveValue === 'BANK_TRANSFER'}
+            disabled={disabled}
+            logoSrc={bankTransferLogo}
+            title="Direct bank transfer"
+            badge="5% off"
+            badgeTone="accent"
+            description="Save 5% on items after any promo code. Delivery charge stays unchanged."
+          />
         </Stack>
       </RadioGroup>
+
+      {effectiveValue === 'BANK_TRANSFER' && <BankTransferDetails />}
 
       {(effectiveValue === 'PAYHERE' || effectiveValue === 'PAYZY') && (
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mt: 1.5, px: 0.5, color: '#7D6D67' }}>
@@ -295,7 +309,7 @@ export default function PaymentMethodChoice({ value, onChange, disabled = false,
 
       {checksSettled && !payhereAvailable && !payzyAvailable && (
         <Alert severity="info" sx={{ mt: 1.5, borderRadius: 2.5, fontSize: '.75rem' }}>
-          Online checkout is temporarily unavailable. Cash on delivery is available now.
+          Hosted online checkout is temporarily unavailable. Cash on delivery and bank transfer are available now.
         </Alert>
       )}
     </Box>

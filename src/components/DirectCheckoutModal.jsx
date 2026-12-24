@@ -12,6 +12,8 @@ import { supportEmailHref, supportPhoneHref, supportWhatsAppLabel } from '../con
 import { estimateOrderTotals, formatDeliveryCharge } from '../content/delivery';
 import DeliveryPricingNotice from './DeliveryPricingNotice';
 import PaymentMethodChoice from './PaymentMethodChoice';
+import BankTransferDetails from './BankTransferDetails';
+import { bankTransferAccount, bankTransferSlipHref, bankTransferTotals } from '../content/bankTransfer';
 import axios from 'axios';
 import api, { API_BASE_URL, resolveImageUrl } from '../services/api';
 import { orderRequests, validateOrderReceipt } from '../services/orderRequest';
@@ -98,7 +100,9 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
 
   const deliveryFee = useDeliveryFee(open);
   const promotion = usePromotion([{ productId: product.id, quantity: qty, unitPrice }], checkoutLoginState(product, qty), () => setPriceChanged(true));
-  const { couponDiscount, deliveryCharge, total: grandTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, true, deliveryFee.deliveryCharge);
+  const { couponDiscount, deliveryCharge, total: baseTotal } = promotion.quote || estimateOrderTotals(subtotal, 0, true, deliveryFee.deliveryCharge);
+  const bankPricing = bankTransferTotals(subtotal, couponDiscount, deliveryCharge);
+  const grandTotal = paymentMethod === 'BANK_TRANSFER' ? bankPricing.total : baseTotal;
   const effectiveDeliveryEnabled = promotion.quote ? Number(deliveryCharge) > 0 : deliveryFee.enabled;
 
   const handleSubmitOrder = async (e) => {
@@ -114,7 +118,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       setErrorMessage(validationError);
       return;
     }
-    if (!['COD', 'PAYZY', 'PAYHERE'].includes(paymentMethod)) {
+    if (!['COD', 'PAYZY', 'PAYHERE', 'BANK_TRANSFER'].includes(paymentMethod)) {
       setErrorMessage('Choose a payment method.');
       return;
     }
@@ -154,6 +158,8 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
         ? await api.post('/api/payments/payzy/checkout/direct', payload, { headers })
         : paymentMethod === 'PAYHERE'
           ? await api.post('/api/payments/payhere/checkout/direct', payload, { headers })
+          : paymentMethod === 'BANK_TRANSFER'
+            ? await api.post('/api/orders/direct/bank-transfer', payload, { headers })
           : await axios.post(`${API_BASE_URL}/api/orders/direct`, payload, { headers });
       if (paymentMethod === 'PAYZY') {
         if (!Number.isSafeInteger(Number(res.data?.orderId)) || !res.data?.paymentReference)
@@ -235,7 +241,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
       business.contactsConfirmed && business.postalAddress && escapeText(business.postalAddress),
     ].filter(Boolean).join(' &middot; ');
     const dateStr = receipt.orderDate ? new Date(receipt.orderDate).toLocaleString() : receiptDate || 'Date unavailable';
-    const paymentBadge = `Cash on Delivery (${receipt.paymentStatus}) — not proof of payment`;
+    const paymentBadge = `${receipt.paymentMethod === 'BANK_TRANSFER' ? 'Bank transfer' : 'Cash on Delivery'} (${receipt.paymentStatus}) — not proof of payment`;
 
     const slipHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -387,7 +393,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
     <div class="content">
       <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #EFE6E1; padding-bottom: 14px;">
         <div>
-          <div style="font-size: 11px; color: #8C7568; text-transform: uppercase; font-weight: 800;">Official Slip</div>
+          <div style="font-size: 11px; color: #8C7568; text-transform: uppercase; font-weight: 800;">Order acknowledgement</div>
           <div style="font-size: 22px; font-weight: 900; color: #1A1A1A;">Order #${receipt.orderId}</div>
           <div style="font-size: 12px; color: #777; margin-top: 2px;">${dateStr}</div>
         </div>
@@ -438,14 +444,17 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
         <div class="summary-row"><span>Delivery Charge:</span><span>${formatDeliveryCharge(receipt.deliveryCharge)}</span></div>
         ${receipt.couponCode ? '<div class="summary-row"><span>Promo code:</span><span>' + receipt.couponCode + (receipt.couponPercentage != null ? ' (' + receipt.couponPercentage + '%)' : '') + '</span></div>' : ''}
         ${receipt.couponDiscount > 0 ? '<div class="summary-row"><span>Promo savings:</span><span>− Rs. ' + receipt.couponDiscount.toFixed(2) + '</span></div>' : ''}
+        ${receipt.bankTransferDiscount > 0 ? '<div class="summary-row"><span>Bank transfer 5% off:</span><span>− Rs. ' + receipt.bankTransferDiscount.toFixed(2) + '</span></div>' : ''}
         <div class="total-row"><span>Grand Total:</span><span>Rs. ${(receipt.totalAmount || 0).toFixed(2)}</span></div>
-        ${receipt.discountAmount > 0 ? '<div class="summary-row" style="color: #2E7D32; font-weight: 600; margin-top: 12px;"><span>Savings included:</span><span>Rs. ' + receipt.discountAmount.toFixed(2) + '</span></div><p style="font-size: 12px; color: #555;">Product and coupon savings are already reflected in your total.</p>' : ''}
+        ${receipt.discountAmount > 0 ? '<div class="summary-row" style="color: #2E7D32; font-weight: 600; margin-top: 12px;"><span>Savings included:</span><span>Rs. ' + receipt.discountAmount.toFixed(2) + '</span></div><p style="font-size: 12px; color: #555;">All savings are already reflected in your total.</p>' : ''}
       </div>
+
+      ${receipt.paymentMethod === 'BANK_TRANSFER' ? `<div class="info-box" style="margin-top: 18px;"><div class="info-title">Bank transfer instructions</div><div>Account: <b>${bankTransferAccount.name}</b></div><div>Number: <b>${bankTransferAccount.number}</b></div><div>Bank: <b>${bankTransferAccount.bank}</b></div><div>Transfer reference: <b>${receipt.orderId}</b></div><div>Transfer <b>Rs. ${receipt.totalAmount.toFixed(2)}</b>, then send your payment slip by WhatsApp. Dispatch follows bank verification.</div>${bankTransferSlipHref(receipt.orderId) ? `<div style="margin-top: 8px;"><a href="${escapeText(bankTransferSlipHref(receipt.orderId))}" target="_blank" rel="noopener noreferrer">Open WhatsApp to send slip</a></div>` : ''}</div>` : ''}
 
       <div class="footer">
         <p style="margin: 0; font-weight: 600;">Thank you for your purchase with Sekkin.lk! ✨</p>
         <p style="margin: 4px 0 0 0;">${supportDetails || 'Support details await business confirmation.'}</p>
-        <button class="print-btn no-print" onclick="window.print()">🖨️ Print Slip / Save as PDF</button>
+        <button class="print-btn no-print" onclick="window.print()">Print acknowledgement / Save as PDF</button>
       </div>
     </div>
   </div>
@@ -505,7 +514,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
           {orderReceipt ? 'Thank you for your order.' : 'A little closer to your glow.'}
         </Typography>
         <Typography id="direct-checkout-description" sx={{ color: '#726661', fontSize: '.78rem', mt: 1, lineHeight: 1.7 }}>
-          {orderReceipt ? 'Your order request acknowledgement is ready below.' : paymentMethod === 'PAYZY' ? 'Your delivery details and Payzy checkout.' : paymentMethod === 'PAYHERE' ? 'Your delivery details and PayHere checkout.' : 'Your delivery details and cash-on-delivery order — all in one place.'}
+          {orderReceipt ? 'Your order request acknowledgement is ready below.' : paymentMethod === 'PAYZY' ? 'Your delivery details and Payzy checkout.' : paymentMethod === 'PAYHERE' ? 'Your delivery details and PayHere checkout.' : paymentMethod === 'BANK_TRANSFER' ? 'Your delivery details and bank transfer order.' : 'Your delivery details and cash-on-delivery order — all in one place.'}
         </Typography>
         <IconButton aria-label="Close checkout" onClick={onClose} disabled={loading} sx={{ position: 'absolute', top: { xs: 14, sm: 22 }, right: { xs: 12, sm: 20 }, color: '#726661', bgcolor: '#FCF8F5', width: 40, height: 40 }}>
           <Close fontSize="small" />
@@ -540,7 +549,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Box sx={{ p: 2, bgcolor: '#FCF8F5', borderRadius: 2, height: '100%' }}>
                   <Typography sx={{ fontSize: '.7rem', color: ROSE, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.08em', mb: 1 }}>Payment details</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{orderReceipt.paymentStatus === 'PAID' ? 'Cash on delivery — collection recorded' : 'Cash on delivery — payment pending'}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{orderReceipt.paymentMethod === 'BANK_TRANSFER' ? orderReceipt.paymentStatus === 'PAID' ? 'Bank transfer — verified' : 'Bank transfer — awaiting payment verification' : orderReceipt.paymentStatus === 'PAID' ? 'Cash on delivery — collection recorded' : 'Cash on delivery — payment pending'}</Typography>
                   <Chip size="small" label={orderReceipt.paymentStatus || 'PENDING_COD'} sx={{ fontSize: '.65rem', mt: 1, mb: 1, bgcolor: '#EDF3EC', color: '#386749', fontWeight: 600, maxWidth: '100%' }} />
                   <Typography variant="body2" color="text.secondary">Order status: {orderReceipt.status}</Typography>
                 </Box>
@@ -558,16 +567,19 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
               <SummaryRow label="Delivery Charge">{formatDeliveryCharge(orderReceipt.deliveryCharge)}</SummaryRow>
               {orderReceipt.couponCode && <SummaryRow label="Promo code">{orderReceipt.couponCode}{orderReceipt.couponPercentage != null ? ` (${orderReceipt.couponPercentage}%)` : ''}</SummaryRow>}
               {orderReceipt.couponDiscount > 0 && <SummaryRow label="Promo savings" highlight>− Rs. {orderReceipt.couponDiscount.toFixed(2)}</SummaryRow>}
+              {orderReceipt.bankTransferDiscount > 0 && <SummaryRow label="Bank transfer (5% off items)" highlight>− Rs. {orderReceipt.bankTransferDiscount.toFixed(2)}</SummaryRow>}
               <Divider />
               <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 1, fontWeight: 600, color: ROSE }}>
                 <span>Total</span><span>Rs. {orderReceipt.totalAmount?.toFixed(2)}</span>
               </Box>
               {orderReceipt.discountAmount > 0 && <>
                 <SummaryRow label="Savings included" highlight>Rs. {orderReceipt.discountAmount.toFixed(2)}</SummaryRow>
-                <Typography variant="caption" color="text.secondary">Product and coupon savings are already reflected in your total.</Typography>
+                <Typography variant="caption" color="text.secondary">All savings are already reflected in your total.</Typography>
               </>}
             </Stack>
           </Box>
+
+          {orderReceipt.paymentMethod === 'BANK_TRANSFER' && <BankTransferDetails orderId={orderReceipt.orderId} amount={orderReceipt.totalAmount} />}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2, justifyContent: 'flex-end' }}>
             <Button variant="outlined" startIcon={<Download />} onClick={() => generateAndDownloadSlip(orderReceipt)} sx={{ borderColor: BORDER, color: ROSE, minHeight: 44 }}>Download receipt</Button>
@@ -606,7 +618,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
 
                 <Box component="section" aria-labelledby="checkout-payment-heading" sx={panelSx}>
                   <Typography id="checkout-payment-heading" component="h3" sx={{ fontSize: '1rem', fontWeight: 600, mb: 2 }}>02. Payment method</Typography>
-                  <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={loading} estimatedTotal={priceChanged || deliveryFee.loading ? null : grandTotal} />
+                  <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} disabled={loading} estimatedTotal={priceChanged || deliveryFee.loading ? null : baseTotal} />
                   <PolicyLinks />
                 </Box>
               </Stack>
@@ -626,6 +638,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
                   <SummaryRow label={`Subtotal (${qty} ${qty > 1 ? 'items' : 'item'})`}>Rs. {subtotal.toFixed(2)}</SummaryRow>
                   <SummaryRow label="Delivery Charge">{formatDeliveryCharge(deliveryCharge)}</SummaryRow>
                   {couponDiscount > 0 && <SummaryRow label="Coupon savings" highlight>− Rs. {couponDiscount.toFixed(2)}</SummaryRow>}
+                  {paymentMethod === 'BANK_TRANSFER' && <SummaryRow label="Bank transfer (5% off items)" highlight>− Rs. {bankPricing.bankTransferDiscount.toFixed(2)}</SummaryRow>}
                 </Stack>
                 <DeliveryPricingNotice enabled={effectiveDeliveryEnabled} deliveryCharge={deliveryCharge} />
 
@@ -637,7 +650,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
                   <Typography sx={{ fontSize: '.75rem', color: '#726661' }}>Estimated total due</Typography>
                   <Typography sx={{ fontSize: { xs: '1.45rem', sm: '1.6rem' }, fontWeight: 600, color: ROSE, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>Rs. {grandTotal.toFixed(2)}</Typography>
                 </Box>
-                <Typography sx={{ mt: 2, color: '#8C7C76', fontSize: '.68rem', lineHeight: 1.7 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. Payment is verified with Payzy before staff accept the order.' : paymentMethod === 'PAYHERE' ? 'PayHere opens a secure hosted checkout. Payment is confirmed via PayHere before staff accept the order.' : 'Checkout submits a request for staff confirmation. Your request acknowledgement downloads when received. COD is collected on delivery.'}</Typography>
+                <Typography sx={{ mt: 2, color: '#8C7C76', fontSize: '.68rem', lineHeight: 1.7 }}>{paymentMethod === 'PAYZY' ? 'Payzy opens a hosted checkout. Payment is verified with Payzy before staff accept the order.' : paymentMethod === 'PAYHERE' ? 'PayHere opens a secure hosted checkout. Payment is confirmed via PayHere before staff accept the order.' : paymentMethod === 'BANK_TRANSFER' ? 'Place your order to get its ID, then transfer the discounted total and send your slip on WhatsApp. Dispatch follows bank verification.' : 'Checkout submits a request for staff confirmation. Your request acknowledgement downloads when received. COD is collected on delivery.'}</Typography>
               </Box>
             </Box>
           </DialogContent>
@@ -653,7 +666,7 @@ function CheckoutContent({ open, onClose, product: suppliedProduct, initialQty =
               endIcon={!loading ? <ArrowForward sx={{ fontSize: 18 }} /> : undefined}
               sx={{ bgcolor: ROSE, color: 'white', fontSize: '.82rem', px: { xs: 2, sm: 3 }, minHeight: 46, borderRadius: 2.5, boxShadow: 'none', '&:hover': { bgcolor: '#74263D', boxShadow: 'none' } }}
             >
-              {loading ? 'Preparing checkout…' : paymentMethod === 'PAYZY' ? `Continue to Payzy · Rs. ${grandTotal.toFixed(2)}` : paymentMethod === 'PAYHERE' ? `Continue to PayHere · Rs. ${grandTotal.toFixed(2)}` : `Place COD order · Rs. ${grandTotal.toFixed(2)}`}
+              {loading ? 'Preparing checkout…' : paymentMethod === 'PAYZY' ? `Continue to Payzy · Rs. ${grandTotal.toFixed(2)}` : paymentMethod === 'PAYHERE' ? `Continue to PayHere · Rs. ${grandTotal.toFixed(2)}` : paymentMethod === 'BANK_TRANSFER' ? `Place bank transfer order · Rs. ${grandTotal.toFixed(2)}` : `Place COD order · Rs. ${grandTotal.toFixed(2)}`}
             </Button>
           </DialogActions>
         </Box>

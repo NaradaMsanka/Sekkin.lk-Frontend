@@ -1,7 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Box, Button, Card, Chip, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
-import { ArrowForward, Check, Favorite, FavoriteBorder, ShoppingCart, VisibilityOutlined } from '@mui/icons-material';
+import { ArrowForward, Check, Favorite, FavoriteBorder, InfoOutlined, ShoppingCart, VisibilityOutlined } from '@mui/icons-material';
 import ProductMedia from './ProductMedia';
+import payzyLogo from '../../assets/payment-methods/payzy.webp';
+import bankTransferLogo from '../../assets/payment-methods/bank-transfer.svg';
+
+const installmentFormatter = new Intl.NumberFormat('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function ProductPrice({ product, large = false }) {
   const discounted = product.discountPrice > 0 && product.discountPrice < product.price;
@@ -12,6 +16,41 @@ export function ProductPrice({ product, large = false }) {
       </Typography>
       {discounted && <Typography component="del" variant="caption" color="text.secondary">Rs. {product.price.toLocaleString('en-LK')}</Typography>}
     </Box>
+  );
+}
+
+function PayzyInstallment({ product }) {
+  const price = Number(product.discountPrice > 0 && product.discountPrice < product.price ? product.discountPrice : product.price);
+  if (!Number.isFinite(price) || price <= 0) return null;
+
+  return (
+    <Box sx={{ mt: 0.25, mb: 0.5, minWidth: 0 }}>
+      <Typography sx={{ color: '#756B68', fontSize: { xs: '0.66rem', sm: '0.74rem' }, lineHeight: 1.45 }}>
+        or approx. <Box component="strong" sx={{ color: '#343039', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>4 × Rs. {installmentFormatter.format(price / 4)}</Box>
+      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.5, minHeight: 24 }}>
+        <Typography component="span" sx={{ color: '#756B68', fontSize: { xs: '0.66rem', sm: '0.74rem' } }}>with</Typography>
+        <Box component="img" src={payzyLogo} alt="Payzy" loading="lazy" decoding="async" sx={{ display: 'block', width: { xs: 54, sm: 66 }, height: 24, objectFit: 'contain' }} />
+        <Tooltip title="Estimated installments for this item only. Payzy confirms eligibility, the final payment schedule, and the full checkout amount, including any delivery charges or discounts.">
+          <IconButton size="small" aria-label="About the Payzy installment estimate" sx={{ p: 0.25, color: '#756B68', '&:hover': { color: 'primary.main' } }}>
+            <InfoOutlined sx={{ fontSize: 15 }} />
+          </IconButton>
+        </Tooltip>
+      </Box>
+    </Box>
+  );
+}
+
+function BankTransferOffer({ product }) {
+  return (
+    <Tooltip title={`Select bank transfer at checkout to save 5% on ${product.name}, after any promo code. Delivery is not discounted.`}>
+      <Box sx={{ display: 'inline-flex', alignItems: 'center', alignSelf: 'flex-start', gap: 0.4, maxWidth: '100%', mt: 0.35, color: '#695953' }}>
+        <Box component="img" src={bankTransferLogo} alt="" aria-hidden="true" sx={{ width: 18, height: 18, flexShrink: 0 }} />
+        <Typography component="span" sx={{ fontSize: { xs: '0.62rem', sm: '0.7rem' }, fontWeight: 500, lineHeight: 1.35 }}>
+          Bank transfer: 5% off
+        </Typography>
+      </Box>
+    </Tooltip>
   );
 }
 
@@ -50,6 +89,8 @@ export default function ProductCard({ product, list = false, priority = false, w
           {product.name}
         </Typography>
         <ProductPrice product={product} />
+        <PayzyInstallment product={product} />
+        {inStock && <BankTransferOffer product={product} />}
         <Typography variant="caption" sx={{ minHeight: 28, mt: 0.5, fontSize: { xs: '0.65rem', sm: '0.75rem' }, color: inStock ? '#4F6958' : 'text.secondary' }}>{inStock ? product.skinType || 'Available now' : 'Currently out of stock'}</Typography>
         <Box sx={{ mt: 'auto', pt: { xs: 1, sm: 1.5 }, display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr)', gap: { xs: 0.5, sm: 1 } }}>
           <Tooltip title={added ? 'Added to cart' : 'Add to cart'}>

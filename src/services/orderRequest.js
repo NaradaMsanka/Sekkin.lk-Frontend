@@ -105,7 +105,8 @@ export function validateOrderReceipt(receipt, { direct = false } = {}) {
     receipt?.totalAmount == null || !Number.isFinite(Number(receipt.totalAmount)) || Number(receipt.totalAmount) < 0 ||
     receipt?.deliveryCharge == null || !Number.isFinite(Number(receipt.deliveryCharge)) || Number(receipt.deliveryCharge) < 0 ||
     !['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].includes(receipt?.status) ||
-    receipt?.paymentMethod !== 'COD' || !['PENDING_COD', 'PAID'].includes(receipt?.paymentStatus) ||
+    !((receipt?.paymentMethod === 'COD' && ['PENDING_COD', 'PAID'].includes(receipt?.paymentStatus)) ||
+      (receipt?.paymentMethod === 'BANK_TRANSFER' && ['PENDING', 'PAID'].includes(receipt?.paymentStatus))) ||
     (direct && (!Number.isInteger(receipt?.quantity) || receipt.quantity <= 0 ||
       typeof receipt?.unitPrice !== 'number' || !Number.isFinite(receipt.unitPrice) || receipt.unitPrice < 0 ||
       typeof receipt?.subtotal !== 'number' || !Number.isFinite(receipt.subtotal) || receipt.subtotal < 0))) {

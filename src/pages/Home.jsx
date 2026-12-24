@@ -5,6 +5,7 @@ import {
   Alert, Box, Button, Chip, Collapse, Container, Divider, FormControl,
   IconButton, InputAdornment, InputLabel, MenuItem, Select, Skeleton,
   Slider, Snackbar, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  useMediaQuery, useTheme,
 } from '@mui/material';
 import {
   ArrowBack, ArrowForward, Close, GridView, Search, ShoppingBagOutlined, SpaOutlined,
@@ -36,6 +37,10 @@ function ProductSkeleton() {
 
 export default function Home() {
   const navigate = useNavigate();
+  const theme = useTheme();
+  const hasDesktopWidth = useMediaQuery(theme.breakpoints.up('md'), { noSsr: true });
+  const touchOnlyDevice = useMediaQuery('(pointer: coarse) and (hover: none)', { noSsr: true });
+  const showDesktopShowcase = hasDesktopWidth && !touchOnlyDevice;
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [slowLoading, setSlowLoading] = useState(false);
@@ -189,7 +194,7 @@ export default function Home() {
     <Box sx={{ pb: { xs: 7, md: 10 }, bgcolor: '#FCF8F5' }}>
       <Container maxWidth="xl" sx={{ px: { xs: 2, sm: 3, lg: 6 } }}>
         <Box component="section" aria-labelledby="hero-heading" sx={{
-          display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.45fr) minmax(0, 0.75fr)' },
+          display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: showDesktopShowcase ? 'minmax(0, 1.45fr) minmax(0, 0.75fr)' : 'minmax(0, 1fr)' },
           alignItems: 'start', gap: { xs: 4, lg: 5 }, py: { xs: 4, md: 6 },
         }}>
           <Typography component="h1" id="hero-heading" sx={{
@@ -204,11 +209,8 @@ export default function Home() {
               <Button className="store-primary-action" component="a" href="#catalog-section" variant="contained" endIcon={<ArrowForward />} sx={{ px: 3, py: 1.5 }}>Explore the collection</Button>
               <Button component="a" href="https://wa.me/94788153473" target="_blank" rel="noopener noreferrer" color="inherit" startIcon={<WhatsApp />} sx={{ color: 'text.secondary' }}>Let’s find your routine</Button>
             </Stack>
-            <Box sx={{ display: 'flex', gap: 2.5, alignItems: 'center', mt: { xs: 3, md: 4 }, color: '#87766C' }}>
-              <SpaOutlined sx={{ fontSize: 21 }} /><Typography variant="caption" sx={{ letterSpacing: '0.02em' }}>Thoughtful beauty. Everyday confidence.</Typography>
-            </Box>
           </Reveal>
-          <BrandShowcase />
+          {showDesktopShowcase && <BrandShowcase />}
         </Box>
         <Divider sx={{ borderColor: '#E8DDD5' }} />
 

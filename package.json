@@ -7,16 +7,17 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "vite",
-    "dev:demo": "vite --mode demo",
-    "build": "vite build",
+    "dev": "node --max-old-space-size=1536 scripts/vite.mjs",
+    "dev:local": "node --max-old-space-size=1536 scripts/vite.mjs --mode local-api",
+    "dev:demo": "node --max-old-space-size=1536 scripts/vite.mjs --mode demo",
+    "build": "node --max-old-space-size=1536 scripts/vite.mjs build",
     "build:vercel": "npm run build",
-    "build:merchant": "node scripts/check-merchant-readiness.mjs && vite build",
+    "build:merchant": "node scripts/check-merchant-readiness.mjs && node --max-old-space-size=1536 scripts/vite.mjs build",
     "check:merchant": "node scripts/check-merchant-readiness.mjs",
     "test": "node --test scripts/*.test.mjs",
     "test:readiness": "node --test scripts/readiness.test.mjs",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "node --max-old-space-size=1536 scripts/vite.mjs preview"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

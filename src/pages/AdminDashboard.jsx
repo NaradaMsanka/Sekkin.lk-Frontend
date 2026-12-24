@@ -380,9 +380,8 @@ export default function AdminDashboard() {
   const openOrderAction = (order, kind, status) => {
     setOrderAction({ order, kind, status });
     setActionReference("");
-    setCollectionAmount(
-      order.totalAmount != null ? Number(order.totalAmount).toFixed(2) : "",
-    );
+    setCollectionAmount(kind === "bankTransfer" ? "" :
+      order.totalAmount != null ? Number(order.totalAmount).toFixed(2) : "");
     setActionAttested(false);
     setActionError("");
   };
@@ -393,12 +392,12 @@ export default function AdminDashboard() {
     const { order, kind, status } = orderAction;
     if (kind !== "status" && !actionReference.trim()) return;
     if (
-      kind === "collection" &&
+      (kind === "collection" || kind === "bankTransfer") &&
       (!Number.isFinite(Number(collectionAmount)) ||
         Number(collectionAmount) !== Number(order.totalAmount))
     ) {
       setActionError(
-        "The verified collection amount must equal the stored order total.",
+        "The verified payment amount must equal the stored order total.",
       );
       return;
     }
@@ -419,6 +418,12 @@ export default function AdminDashboard() {
             amount: Number(collectionAmount),
             reference: actionReference.trim(),
           },
+          getAuthHeaders(),
+        );
+      else if (kind === "bankTransfer")
+        await axios.post(
+          `${API}/admin/orders/${order.id}/bank-transfer/verify`,
+          { amount: Number(collectionAmount), reference: actionReference.trim() },
           getAuthHeaders(),
         );
       else
@@ -680,6 +685,8 @@ export default function AdminDashboard() {
               ? "Confirm order acceptance"
               : orderAction?.kind === "collection"
                 ? "Record verified COD collection"
+                : orderAction?.kind === "bankTransfer"
+                  ? "Verify bank transfer"
                 : "Confirm fulfilment update"}{" "}
             #{orderAction?.order.id}
           </DialogTitle>
@@ -689,8 +696,7 @@ export default function AdminDashboard() {
                 Stored total: Rs.{" "}
                 {Number(orderAction?.order.totalAmount || 0).toFixed(2)}.
                 Delivery:{" "}
-                {formatDeliveryCharge(orderAction?.order.deliveryCharge)}. A
-                delivery update does not record payment.
+                {formatDeliveryCharge(orderAction?.order.deliveryCharge)}. {orderAction?.kind === "bankTransfer" ? "Record payment only after checking the cleared bank statement." : "A delivery update does not record payment."}
               </Alert>
               {orderAction?.kind === "acceptance" && (
                 <Typography variant="body2">
@@ -719,12 +725,16 @@ export default function AdminDashboard() {
                   />
                 </>
               )}
+              {orderAction?.kind === "bankTransfer" && <>
+                <Typography variant="body2">Check the bank statement and customer slip against order #{orderAction.order.id}. Record payment only after the full amount has cleared.</Typography>
+                <TextField label="Verified transfer amount (LKR)" required type="number" value={collectionAmount} onChange={event => setCollectionAmount(event.target.value)} disabled={actionSaving} slotProps={{ htmlInput: { min: 0, step: "0.01" } }} />
+              </>}
               {orderAction?.kind !== "status" && (
                 <TextField
                   label={
                     orderAction?.kind === "acceptance"
                       ? "Acceptance confirmation reference"
-                      : "Collection evidence reference"
+                      : orderAction?.kind === "bankTransfer" ? "Bank statement reference" : "Collection evidence reference"
                   }
                   required
                   slotProps={{ htmlInput: { maxLength: 120 } }}
@@ -758,6 +768,8 @@ export default function AdminDashboard() {
                       ? "I verified the details and stock and communicated acceptance to the customer."
                       : orderAction?.kind === "collection"
                         ? "I verified the actual courier settlement report, exact stored total and evidence reference."
+                        : orderAction?.kind === "bankTransfer"
+                          ? "I verified the cleared bank transfer, exact stored total and statement reference."
                         : "I verified this fulfilment event and understand it does not collect payment."}
                   </Typography>
                 }
